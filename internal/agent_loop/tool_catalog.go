@@ -427,7 +427,7 @@ func (o *Orchestrator) availableTools(ctx context.Context, userID string, contro
 		addMCP(o.loadToolGroupStub(pending, groupDescriptions))
 	}
 
-	return tools
+	return o.typeHADomainArgs(ctx, tools)
 }
 
 // loadToolGroupStub builds the single load_tool_group ToolDef standing in

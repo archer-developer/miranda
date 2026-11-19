@@ -258,9 +258,11 @@ type Orchestrator struct {
 	// warnedInjected dedupes injectionPlanFor's "unknown x-injected kind"
 	// warning to once per tool argument.
 	warnedInjected sync.Map
-	history        *history.Store
-	memory         *memory.Store
-	hub            *hub.Hub
+	// haDomains caches the domains HA exposes, for typeHADomainArgs.
+	haDomains haDomainCache
+	history   *history.Store
+	memory    *memory.Store
+	hub       *hub.Hub
 	// logger is set via SetLogger; nil means tool-call failures (e.g. an
 	// MCP server rejecting a call) are only visible in logs/llm.log's full
 	// request/response trace, not in the app log/journal or the web UI's
