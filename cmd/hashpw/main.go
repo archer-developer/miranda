@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/archer-developer/miranda/internal/users"
+	"github.com/archer-developer/miranda/internal/authlocal"
 )
 
 func main() {
@@ -18,7 +18,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	hash, err := users.HashPassword(os.Args[1])
+	hash, err := authlocal.HashPassword(os.Args[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hashpw:", err)
 		os.Exit(1)

@@ -1,8 +1,9 @@
-// Package users is the web UI login/identity registry. A User doubles as
-// the canonical identity for history/memory: the same Username is used as
-// the user_id key in internal/history and internal/memory regardless of
-// whether a turn arrives via an authenticated web UI session or via Home
-// Assistant — see Registry.ResolveUserID.
+// Package users is the identity registry. A User doubles as the canonical
+// identity for history/memory: the same Username is used as the user_id
+// key in internal/history and internal/memory regardless of whether a turn
+// arrives via an authenticated web UI session or via Home Assistant — see
+// Registry.ResolveUserID. Password verification is not here: it lives
+// behind internal/auth (locally: internal/authlocal.Passwords).
 package users
 
 import (
@@ -10,8 +11,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/archer-developer/miranda/internal/config"
 )
@@ -34,12 +33,10 @@ const SourceTelegram = "telegram"
 // output it needs, the same as every other non-ha_assist source.
 const SourceScheduled = "scheduled"
 
-// User is one configured account, with config-file secrets already
-// unwrapped (PasswordHash stays hashed; it's never handled in plaintext
-// after config load).
+// User is one configured account's identity and profile. It carries no
+// credentials.
 type User struct {
 	Username     string
-	PasswordHash string
 	FullName     string
 	Avatar       string
 	HAUserID     string
@@ -73,7 +70,8 @@ func (u User) DisplayName() string {
 	return u.Username
 }
 
-// Registry resolves login credentials and canonical user identity.
+// Registry resolves canonical user identity: usernames, HA user ids,
+// Telegram names and display names.
 type Registry struct {
 	byUsername     map[string]User
 	byHAUserID     map[string]User
@@ -98,7 +96,6 @@ func NewRegistry(configs []config.UserConfig) (*Registry, error) {
 		}
 		u := User{
 			Username:     c.Username,
-			PasswordHash: c.PasswordHash,
 			FullName:     c.FullName,
 			Avatar:       c.Avatar,
 			HAUserID:     c.HAUserID,
@@ -152,18 +149,6 @@ func (r *Registry) All() []User {
 	return all
 }
 
-// Authenticate checks a login attempt against the configured password hash.
-func (r *Registry) Authenticate(username, password string) (User, bool) {
-	u, ok := r.byUsername[username]
-	if !ok || u.PasswordHash == "" {
-		return User{}, false
-	}
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
-		return User{}, false
-	}
-	return u, true
-}
-
 // ResolveUserID maps a raw InputRequest user_id to the canonical username
 // used as the history/memory key. For ha_assist, HA sends its own
 // speaker-recognition user id (typically a HA-internal UUID, not one of our
@@ -214,16 +199,4 @@ func (r *Registry) ResolveByDisplayName(name string) (User, bool) {
 		}
 	}
 	return User{}, false
-}
-
-// HashPassword bcrypt-hashes password for storage in config.yaml's
-// users[].password_hash. Not called at runtime — it's what you run once
-// (e.g. via `go run` or a short script) to generate a hash to paste into
-// config.yaml; passwords are never stored or logged in plaintext.
-func HashPassword(password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return "", fmt.Errorf("users: hash password: %w", err)
-	}
-	return string(hash), nil
 }

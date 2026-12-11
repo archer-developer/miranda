@@ -9,8 +9,7 @@ import (
 	"github.com/archer-developer/miranda/internal/webui/i18n"
 )
 
-// currentUserView is the subset of users.User templates/JS need — never the
-// PasswordHash.
+// currentUserView is the subset of users.User templates/JS need.
 // currentUserView is both a Go template value (index.html/login.html) and,
 // via UserJSON below, a JSON value injected as window.MIRANDA_USER for the
 // SPA's profile screen — hence the json tags alongside the exported

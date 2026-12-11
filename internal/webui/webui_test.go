@@ -88,7 +88,7 @@ func (f *fakeTurnTracker) TurnStatus(userID string) (bool, time.Time) {
 
 func mustHash(t *testing.T, password string) string {
 	t.Helper()
-	hash, err := users.HashPassword(password)
+	hash, err := authlocal.HashPassword(password)
 	require.NoError(t, err)
 	return hash
 }

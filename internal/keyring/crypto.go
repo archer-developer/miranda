@@ -72,7 +72,7 @@ func GenerateMasterKey() ([]byte, error) {
 
 // newSalt returns a fresh random salt for a password slot's Argon2id
 // derivation — independent of, and never reused from, the bcrypt salt
-// embedded in users.User.PasswordHash.
+// embedded in config.UserConfig.PasswordHash.
 func newSalt() ([]byte, error) {
 	salt := make([]byte, argon2SaltSize)
 	if _, err := rand.Read(salt); err != nil {

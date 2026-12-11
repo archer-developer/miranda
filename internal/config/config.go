@@ -43,10 +43,11 @@ type Config struct {
 // UI session or via Home Assistant (in which case HAUserID, if set, is used
 // to map HA's speaker-recognition user id back to this Username — see
 // internal/users). Only Username and PasswordHash are required; the rest
-// are optional profile fields.
+// are optional profile fields. PasswordHash is read by the local auth
+// implementation (internal/authlocal), not by internal/users.
 type UserConfig struct {
 	Username     string `yaml:"username"`
-	PasswordHash string `yaml:"password_hash"` // bcrypt, see internal/users.HashPassword
+	PasswordHash string `yaml:"password_hash"` // bcrypt, see internal/authlocal.HashPassword
 	FullName     string `yaml:"full_name,omitempty"`
 	// Avatar is either an http(s) URL, or a bare filename that must exist in
 	// StorageConfig.AvatarsDir (served at /static/avatars/<filename>).
