@@ -482,7 +482,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	if speakerResolver != nil {
 		orchestrator.SetSpeakerHA(speakerResolver)
 	}
-	orchestrator.SetKeyring(keyringService)
+	orchestrator.SetKeyProvider(authlocal.NewKeyProvider(keyringService))
 	if lazy := cfg.LazyMCPServers(); len(lazy) > 0 {
 		orchestrator.SetLazyMCPServers(lazy)
 	}

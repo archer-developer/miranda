@@ -10,14 +10,16 @@ import (
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda-llm/llmtest"
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/keyring"
 	"github.com/archer-developer/miranda/internal/mcp/mcptest"
 )
 
 // newTestKeyringService builds a real *keyring.Service (backed by a
 // temp-dir SQLite store) with username's master key already unlocked in
-// its in-memory Cache — the shape executeTool's o.keyring.Get(userID) reads
-// from, without needing a real login/WebAuthn ceremony in these tests.
+// its in-memory Cache — what executeTool's KeyProvider reads from (via
+// authlocal.NewKeyProvider), without needing a real login/WebAuthn ceremony
+// in these tests.
 func newTestKeyringService(t *testing.T, username string, key []byte) *keyring.Service {
 	t.Helper()
 	store, err := keyring.Open(filepath.Join(t.TempDir(), "keyring.db"))
@@ -36,7 +38,7 @@ func TestExecuteTool_InjectsEncryptionKeyForWhitelistedUnlockedServer(t *testing
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyring(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32]))
+	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -72,7 +74,7 @@ func TestExecuteTool_InjectsUnderServerConfiguredArgName(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyring(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32]))
+	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "record_encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -97,7 +99,7 @@ func TestExecuteTool_NeverSendsKeyToNonWhitelistedServer(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, ha)
-	o.SetKeyring(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32]))
+	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0) // "ha" is not in this set
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "is the light on?"})
@@ -118,7 +120,7 @@ func TestExecuteTool_ProceedsWithoutKeyWhenLocked(t *testing.T) {
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
 	// Keyring configured, server whitelisted, but nobody has unlocked "alex"'s key.
-	o.SetKeyring(newTestKeyringService(t, "someone-else", []byte("01234567890123456789012345678901")[:32]))
+	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "someone-else", []byte("01234567890123456789012345678901")[:32])))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -139,7 +141,7 @@ func TestExecuteTool_NeverMutatesRecordedToolCallArguments(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, h, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyring(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32]))
+	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})

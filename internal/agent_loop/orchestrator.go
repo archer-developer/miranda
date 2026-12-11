@@ -13,11 +13,11 @@ import (
 	"github.com/archer-developer/miranda-llm/llmtrace/anomaly"
 	"github.com/archer-developer/miranda-llm/router"
 	"github.com/archer-developer/miranda/internal/attachments"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/calendar"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/hub"
-	"github.com/archer-developer/miranda/internal/keyring"
 	"github.com/archer-developer/miranda/internal/mcp"
 	"github.com/archer-developer/miranda/internal/memory"
 	"github.com/archer-developer/miranda/internal/notify"
@@ -340,10 +340,10 @@ type Orchestrator struct {
 	speakQueue   map[string][]speakJob
 	speakRunning map[string]bool
 	lastSpoke    map[string]time.Time
-	// keyring is set via SetKeyring; nil means executeTool never injects an
+	// keys is set via SetKeyProvider; nil means executeTool never injects an
 	// encryption_key argument into any MCP tool call, regardless of
 	// mcpExtensions above — see docs/encryption.md.
-	keyring *keyring.Service
+	keys auth.KeyProvider
 	// filesPublicBaseURL is set via SetFilesPublicBaseURL: the base URL
 	// other backend services (sandbox, medical-card, ...) can reach
 	// Miranda's own GET /files/{id} route through, e.g.
@@ -421,7 +421,7 @@ func (o *Orchestrator) calendarEnabled() bool {
 }
 
 // SetOAuth wires in the optional OAuth2 authorization layer (see
-// internal/oauth2, docs/adr/oauth2-layer.md), mirroring SetKeyring/
+// internal/oauth2, docs/adr/oauth2-layer.md), mirroring SetKeyProvider/
 // SetSchedule's post-construction style — call once from cmd/miranda, only
 // when config.OAuthConfig.Enabled. Leaving it uncalled (the default) means
 // the oauth_authorize tool is never offered and no MCP server can be
@@ -549,15 +549,16 @@ func (o *Orchestrator) Hub() *hub.Hub {
 	return o.hub
 }
 
-// SetKeyring wires the per-user data-encryption keyring in, mirroring
-// SetTelegram/SetSchedule's post-construction style — cmd/miranda always
-// calls this once at startup, since the keyring has no config toggle (see
-// internal/keyring). Leaving it uncalled — only ever true in tests that
-// don't need it — means executeTool never injects an encryption_key
-// argument into any MCP tool call, even for a whitelisted, https-only
-// server — see docs/encryption.md.
-func (o *Orchestrator) SetKeyring(k *keyring.Service) {
-	o.keyring = k
+// SetKeyProvider wires in where per-user data-encryption keys come from
+// (internal/auth.KeyProvider), mirroring SetTelegram/SetSchedule's
+// post-construction style — cmd/miranda always calls this once at startup,
+// since the keyring has no config toggle (see internal/keyring). Leaving it
+// uncalled — only ever true in tests that don't need it — means executeTool
+// never injects an encryption_key argument into any MCP tool call, even for
+// a whitelisted, https-only server — see docs/encryption.md. Pass untyped
+// nil, never a nil pointer, to leave it unset.
+func (o *Orchestrator) SetKeyProvider(k auth.KeyProvider) {
+	o.keys = k
 }
 
 // SetLazyMCPServers wires in the config-derived one-line descriptions for

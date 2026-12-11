@@ -4,14 +4,22 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda/internal/attachments"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/hub"
 	"github.com/archer-developer/miranda/internal/mcp"
 )
+
+// authUnavailableResult is the tool result when the key for a whitelisted
+// server can't be looked up (extraction plan §4.4): the call is never
+// dispatched without the key it may need. Russian, like the rest of the
+// model-facing text.
+const authUnavailableResult = "error: сервис авторизации недоступен"
 
 // executeMCPTool is executeTool's fallthrough path: everything that isn't
 // one of Miranda's own built-in tools or an internal/tools.Tool (see
@@ -43,7 +51,7 @@ func (o *Orchestrator) executeMCPTool(ctx context.Context, userID, conversationI
 	}
 
 	callArgs := tc.Arguments
-	if o.keyring != nil {
+	if o.keys != nil {
 		// key stays nil unless tc.Name targets a whitelisted server AND
 		// userID's key is currently unlocked — setEncryptionKeyArg treats a
 		// nil key as "strip", which also covers the not-whitelisted case:
@@ -53,12 +61,25 @@ func (o *Orchestrator) executeMCPTool(ctx context.Context, userID, conversationI
 		// resolution: it's only switched to the target server's own
 		// configured EncryptionKeyArg() when that server is whitelisted, so
 		// the strip path for a non-whitelisted call always falls back to
-		// the package default name below.
+		// the package default name below. Only whitelisted calls ask the
+		// KeyProvider at all, so an auth outage never touches other tools.
 		var key []byte
 		argName := defaultEncryptionKeyArgName
 		if toolExt.EncryptionKeyArg != "" {
 			argName = toolExt.EncryptionKeyArg
-			key, _ = o.keyring.Get(userID)
+			k, err := o.keys.Get(ctx, userID)
+			switch {
+			case err == nil:
+				key = k
+			case errors.Is(err, auth.ErrKeyLocked):
+				// Locked: proceed without a key, exactly as before — the
+				// server itself rejects a call that needs one.
+			default:
+				if o.logger != nil {
+					o.logger.Warn("keys: key lookup failed, tool call not dispatched", "tool", tc.Name, "server", toolServer, "user", userID, "error", err)
+				}
+				return authUnavailableResult
+			}
 		}
 		var decodeOK bool
 		callArgs, decodeOK = setEncryptionKeyArg(tc.Arguments, argName, key)

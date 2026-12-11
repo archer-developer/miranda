@@ -13,6 +13,7 @@ import (
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda-llm/llmtest"
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/mcp/mcptest"
 )
 
@@ -26,7 +27,7 @@ func TestChar_KeyIsReadAtCallTime(t *testing.T) {
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
 	svc := newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901"))
-	o.SetKeyring(svc)
+	o.SetKeyProvider(authlocal.NewKeyProvider(svc))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	_, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "first"})
