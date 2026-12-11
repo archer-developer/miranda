@@ -19,7 +19,12 @@ const keySize = 32
 // (no client-side key cache). ErrKeyLocked when the key isn't unlocked;
 // anything else, ErrUnavailable included, fails the tool call. The call
 // is by username and carries no session token, so nothing is evicted.
+// An empty username is ErrKeyLocked without a call, as it was locally
+// (GET /v1/keys/ would be a 404, which reads as a misconfiguration).
 func (c *Client) Get(ctx context.Context, username string) ([]byte, error) {
+	if username == "" {
+		return nil, auth.ErrKeyLocked
+	}
 	var out struct {
 		KeyHex string `json:"key_hex"`
 	}
