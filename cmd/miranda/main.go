@@ -28,7 +28,6 @@ import (
 	"github.com/archer-developer/miranda-llm/router"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
 	"github.com/archer-developer/miranda/internal/attachments"
-	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/backup"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/envfile"
@@ -36,30 +35,21 @@ import (
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/httpapi"
 	"github.com/archer-developer/miranda/internal/hub"
-	"github.com/archer-developer/miranda/internal/keyring"
 	"github.com/archer-developer/miranda/internal/mcp"
 	"github.com/archer-developer/miranda/internal/memory"
 	"github.com/archer-developer/miranda/internal/notify"
 	"github.com/archer-developer/miranda/internal/oauth2"
 	"github.com/archer-developer/miranda/internal/redact"
 	"github.com/archer-developer/miranda/internal/schedule"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/tavily"
 	"github.com/archer-developer/miranda/internal/telegram"
 	"github.com/archer-developer/miranda/internal/tlscert"
 	"github.com/archer-developer/miranda/internal/tools"
 	"github.com/archer-developer/miranda/internal/users"
-	"github.com/archer-developer/miranda/internal/webauthn"
 	"github.com/archer-developer/miranda/internal/webui"
 )
 
 const shutdownTimeout = 10 * time.Second
-
-// sessionTTL is how long a web UI login stays valid. Long-lived on purpose:
-// this is a home dashboard on a trusted LAN, not a public multi-tenant
-// service, and re-entering a password on every visit isn't worth the
-// marginal security gain here.
-const sessionTTL = 30 * 24 * time.Hour
 
 // idleSweepInterval is how often the background memory sweeper checks for
 // conversations that have gone idle. It's independent of
@@ -288,7 +278,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	// message that would have been masked. A nil redactor (redaction turned
 	// off) is a working pass-through, so every SetRedactor call below is
 	// unconditional. Note this is the *opposite* of the webauthnSvc case
-	// further down: there a nil pointer in an interface is a footgun, here it
+	// in auth_wiring.go's buildLocalAuth: there a nil pointer in an interface is a footgun, here it
 	// is the intended design — (*redact.Redactor).Redact has a nil-receiver
 	// path, so the non-nil interface wrapping a nil pointer behaves exactly
 	// as a disabled redactor should.
@@ -363,65 +353,20 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	if usersRegistry.Empty() {
 		logger.Warn("no users configured — the web UI is unreachable until config.yaml lists at least one account under `users:`")
 	}
-	sessions := session.NewStore(sessionTTL)
+	warnUnusedPasswordHashes(cfg, logger)
+	warnMissingAuthDatabases(cfg, logger)
 
-	// webauthnSvc stays a true nil interface (not a nil *webauthn.Service)
-	// when disabled, so authlocal's "WebAuthn != nil" check (which drives
-	// auth.Info.WebAuthnEnabled, and with it whether webui's passkey routes
-	// answer or 404) actually works — assigning a nil *webauthn.Service to
-	// an interface variable would produce a non-nil interface wrapping a nil
-	// pointer, the classic Go footgun.
-	var webauthnSvc authlocal.WebAuthn
-	if cfg.WebAuthn.Enabled {
-		if cfg.WebAuthn.RPID == "" || len(cfg.WebAuthn.RPOrigins) == 0 {
-			return fmt.Errorf("main: webauthn.enabled is true but rp_id/rp_origins are not configured")
-		}
-		webauthnStore, err := webauthn.Open(cfg.Storage.WebAuthnSQLitePath)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = webauthnStore.Close() }()
-
-		svc, err := webauthn.NewService(
-			cfg.WebAuthn.RPID, cfg.WebAuthn.RPDisplayName, cfg.WebAuthn.RPOrigins,
-			webauthnStore, webauthn.NewCeremonyStore(webauthnCeremonyTTL), usersRegistry,
-		)
-		if err != nil {
-			return fmt.Errorf("main: configure webauthn: %w", err)
-		}
-		webauthnSvc = svc
-	}
-
-	// The keyring is always on (no config toggle — see internal/keyring) so
-	// that a user's data-encryption key is available from their very first
-	// login, regardless of when this feature shipped relative to their
-	// account's creation.
-	keyringStore, err := keyring.Open(cfg.Storage.KeyringSQLitePath)
+	// auth.mode picks who verifies logins, validates sessions, manages
+	// passkeys and releases keys: in-process (local) or miranda-auth
+	// (remote, one authclient.Client for all four interfaces, so the
+	// Authenticator and SessionValidator share one introspection cache and
+	// Logout evicts from it — see internal/auth's package doc).
+	authStack, closeAuth, err := buildAuth(cfg, usersRegistry, logger)
 	if err != nil {
-		return fmt.Errorf("main: configure keyring: %w", err)
+		return err
 	}
-	defer func() { _ = keyringStore.Close() }()
-	keyringService := keyring.NewService(keyringStore, keyring.NewCache())
-
-	// The local implementations of internal/auth's interfaces: exactly
-	// today's in-process behaviour (Plan C adds a miranda-auth client).
-	//
-	// Plan C requirement: the remote Authenticator and SessionValidator
-	// must be built from one client sharing one introspection cache, and
-	// Logout must evict the token from it; otherwise a logged-out cookie
-	// keeps validating from a stale cache entry (see internal/auth's
-	// package doc).
-	authDeps := authlocal.Deps{
-		Users:     usersRegistry,
-		Passwords: authlocal.NewPasswords(cfg.Users),
-		Sessions:  sessions,
-		Keyring:   keyringService,
-		WebAuthn:  webauthnSvc,
-		Logger:    logger,
-	}
-	authenticator := authlocal.NewAuthenticator(authDeps)
-	sessionValidator := authlocal.NewSessionValidator(authDeps.Sessions, authDeps.Users, authDeps.Keyring)
-	passkeys := authlocal.NewPasskeys(authDeps)
+	defer closeAuth()
+	checkAuthUsers(ctx, authStack.authn, cfg.Users, logger)
 
 	tgClient, tgChats, tgSecret, err := setupTelegram(cfg.Telegram, cfg.Storage, logger)
 	if err != nil {
@@ -441,8 +386,8 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 		return err
 	}
 	// notifyForWebUI stays a true nil interface (not a nil *notify.Service)
-	// when disabled — same footgun webauthnSvc's own doc comment above
-	// explains: assigning a nil *notify.Service to a webui.Notify variable
+	// when disabled — same footgun webauthnSvc's doc comment in
+	// auth_wiring.go explains: assigning a nil *notify.Service to a webui.Notify variable
 	// directly would produce a non-nil interface wrapping a nil pointer,
 	// and webui.New's "notifySvc != nil" check to skip registering
 	// /api/notifications and /api/push/* would then never see it as nil.
@@ -482,7 +427,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	if speakerResolver != nil {
 		orchestrator.SetSpeakerHA(speakerResolver)
 	}
-	orchestrator.SetKeyProvider(authlocal.NewKeyProvider(keyringService))
+	orchestrator.SetKeyProvider(authStack.keys)
 	if lazy := cfg.LazyMCPServers(); len(lazy) > 0 {
 		orchestrator.SetLazyMCPServers(lazy)
 	}
@@ -560,7 +505,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 
 	var webHandler http.Handler
 	if cfg.WebUI.Enabled {
-		wh, err := webui.New(historyStore, memoryStore, orchestrator, notifyForWebUI, authenticator, sessionValidator, passkeys, usersRegistry, cfg.WebUI.DefaultLanguage, cfg.Storage.AvatarsDir, logger)
+		wh, err := webui.New(historyStore, memoryStore, orchestrator, notifyForWebUI, authStack.authn, authStack.sessions, authStack.passkeys, usersRegistry, cfg.WebUI.DefaultLanguage, cfg.Storage.AvatarsDir, logger)
 		if err != nil {
 			return err
 		}
@@ -581,7 +526,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 			"env", cfg.Server.AuthTokenEnv, "http_addr", cfg.Server.HTTPAddr, "tls_enabled", cfg.Server.TLS.Enabled, "tls_addr", cfg.Server.TLS.Addr)
 	}
 
-	server := httpapi.NewServer(orchestrator, eventHub, authToken, webHandler, logger, usersRegistry, sessionValidator)
+	server := httpapi.NewServer(orchestrator, eventHub, authToken, webHandler, logger, usersRegistry, authStack.sessions)
 	// handleInput logs the raw request body before auth and parsing, which
 	// makes it the earliest sink for user text anywhere in the process —
 	// earlier than the stores, and it reaches the systemd journal, which our
