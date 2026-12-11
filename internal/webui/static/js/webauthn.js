@@ -227,7 +227,13 @@ export async function registerPasskey(nickname) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!finishRes.ok) throw new Error(`registration failed: ${finishRes.status} ${await finishRes.text()}`);
+  if (!finishRes.ok) {
+    // .status lets the profile screen tell a 403 (ORIGIN_NOT_ALLOWED)
+    // apart from other failures.
+    const err = new Error(`registration failed: ${finishRes.status} ${await finishRes.text()}`);
+    err.status = finishRes.status;
+    throw err;
+  }
   rememberPasskeyLogin();
   const info = await finishRes.json();
 

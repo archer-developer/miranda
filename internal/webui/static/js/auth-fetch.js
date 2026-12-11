@@ -30,9 +30,27 @@ export function onSessionExpired(hook) {
 // the session dies, and every one of them will see the same 401/403.
 let redirecting = false;
 
+// requestPath is the path a fetch() call asked for ("" if unparseable).
+function requestPath(input) {
+  try {
+    return new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+  } catch {
+    return "";
+  }
+}
+
+// meansSessionExpired: every 401, and every 403 except from /api/webauthn/,
+// where a 403 is miranda-auth refusing a passkey ceremony from this origin
+// (ORIGIN_NOT_ALLOWED) while the session is still live; the profile screen
+// shows that error itself (see profile.js).
+function meansSessionExpired(status, input) {
+  if (status === 401) return true;
+  return status === 403 && !requestPath(input).startsWith("/api/webauthn/");
+}
+
 window.fetch = async (...args) => {
   const res = await nativeFetch(...args);
-  if ((res.status === 401 || res.status === 403) && !redirecting) {
+  if (meansSessionExpired(res.status, args[0]) && !redirecting) {
     redirecting = true;
     for (const hook of beforeRedirectHooks) {
       // One screen's save hook throwing must not stop the others from

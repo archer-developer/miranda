@@ -209,10 +209,11 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 
 // handleLoginSubmit logs in with the password form. The Authenticator
 // verifies the password, unlocks the user's key best-effort (a keyring
-// failure never fails a login) and creates the session. An unreachable auth
-// backend redirects back with ?error=unavailable ("auth service
-// unavailable", never the wrong-password message); any other failure with
-// ?error=1.
+// failure never fails a login) and creates the session. A failure redirects
+// back to the login page: only ErrInvalidCredentials (and an unparseable
+// form) with ?error=1, the wrong-password message; a RATE_LIMITED refusal
+// with ?error=rate_limited&retry=N (minutes); every other failure with
+// ?error=unavailable ("auth service unavailable").
 func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)

@@ -251,7 +251,12 @@ function mountPasskeys(container) {
       showToast(t("memory_saved", "Saved"), "success");
       renderCredentials(listEl);
     } catch (err) {
-      showToast(`${t("request_failed", "Request failed:")} ${err}`, "error");
+      // 403: the auth service refused a passkey ceremony from this address
+      // (auth-fetch.js lets this 403 through instead of logging out).
+      const message = err?.status === 403
+        ? t("profile_passkey_origin_not_allowed", "Passkeys can't be added from this address.")
+        : `${t("request_failed", "Request failed:")} ${err}`;
+      showToast(message, "error");
     } finally {
       confirmBtn.disabled = false;
       confirmBtn.textContent = original;

@@ -73,6 +73,7 @@
   "profile_passkey_nickname_placeholder": "e.g. iPhone",
   "profile_no_passkeys": "No passkeys registered yet.",
   "profile_passkey_last_slot": "This passkey holds your only encryption key slot, so it can't be removed.",
+  "profile_passkey_origin_not_allowed": "Passkeys can't be added from this address.",
   "profile_remove_button": "Remove",
   "profile_remove_confirm_label": "Click again to confirm removing",
   "profile_push_title": "Push notifications",
