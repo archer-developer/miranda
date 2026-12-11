@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/archer-developer/miranda/internal/auth"
@@ -178,14 +180,16 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	passkeys = passkeys && !outage
 
 	lang := h.resolveLanguage(r, nil)
-	strings := localizedStrings(lang)
+	text := localizedStrings(lang)
 	query := r.URL.Query()
 	data := loginPageData{
 		Lang:            lang,
-		Strings:         strings,
-		StringsJSON:     stringsJSON(strings),
+		Strings:         text,
+		StringsJSON:     stringsJSON(text),
 		Error:           !outage && query.Get("error") == "1",
 		Unavailable:     outage || query.Get("error") == "unavailable",
+		RateLimited:     !outage && query.Get("error") == "rate_limited",
+		RateLimitedText: strings.ReplaceAll(text["login_rate_limited"], "{minutes}", strconv.Itoa(parseRetryMinutes(query.Get("retry")))),
 		Expired:         !outage && query.Get("expired") == "1",
 		Languages:       languageOptions(lang),
 		WebAuthnEnabled: passkeys,
@@ -216,13 +220,25 @@ func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sess, err := h.authn.LoginPassword(r.Context(), r.FormValue("username"), r.FormValue("password"))
-	if errors.Is(err, auth.ErrUnavailable) {
+	limited, isLimited := errors.AsType[*auth.RateLimitedError](err)
+	switch {
+	case err == nil:
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
+		return
+	case isLimited:
+		// Not the username: it is unverified, and people type passwords
+		// into username boxes.
+		h.logger.Info("auth: password login rate-limited", "retry_after", limited.RetryAfter)
+		http.Redirect(w, r, "/login?error=rate_limited&retry="+strconv.Itoa(retryMinutes(limited.RetryAfter)), http.StatusSeeOther)
+		return
+	default:
+		// ErrUnavailable and anything else (ErrInternal, a code the
+		// password login never answers): a fault, never "wrong
+		// password", so nobody retries a right password into the rate
+		// limiter.
 		h.logger.Warn("auth: password login failed, auth service unavailable", "error", err)
 		http.Redirect(w, r, "/login?error=unavailable", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
 		return
 	}
 	user, ok := h.users.Get(sess.User.Username)
@@ -234,6 +250,25 @@ func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 
 	h.setSessionCookie(w, r, user, sess)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// maxRetryMinutes caps the "try again in N min" the login page shows, so a
+// hand-edited ?retry= can't print nonsense.
+const maxRetryMinutes = 24 * 60
+
+// retryMinutes rounds a RATE_LIMITED retry delay up to whole minutes, at
+// least 1 (extraction plan §5.2).
+func retryMinutes(d time.Duration) int {
+	return min(max(1, int(math.Ceil(d.Minutes()))), maxRetryMinutes)
+}
+
+// parseRetryMinutes reads ?retry= back, clamped to 1..maxRetryMinutes.
+func parseRetryMinutes(v string) int {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 1
+	}
+	return min(max(1, n), maxRetryMinutes)
 }
 
 // dropOrphanSession logs out a session the auth backend issued for a user

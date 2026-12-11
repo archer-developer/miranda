@@ -133,7 +133,10 @@ function passkeyRow(cred, onRemoved) {
       showToast(t("profile_remove_button", "Remove") + " — " + (cred.nickname || cred.id), "success");
       onRemoved();
     } catch (err) {
-      showToast(`${t("request_failed", "Request failed:")} ${err}`, "error");
+      const message = err?.status === 409
+        ? t("profile_passkey_last_slot", "This passkey holds your only encryption key slot, so it can't be removed.")
+        : `${t("request_failed", "Request failed:")} ${err}`;
+      showToast(message, "error");
       removeBtn.disabled = false;
       disarm();
     }

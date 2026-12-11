@@ -273,7 +273,10 @@ export async function listCredentials() {
   return res.json();
 }
 
+/** Deletes one passkey. A failed request rejects with an Error whose
+ * .status is the HTTP status (409: the passkey holds the user's only key
+ * slot, so the auth service refused). */
 export async function deleteCredential(id) {
   const res = await fetch(`/api/webauthn/credentials/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(`delete failed: ${res.status}`);
+  if (!res.ok) throw httpError("delete failed", res.status);
 }

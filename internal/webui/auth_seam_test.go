@@ -245,7 +245,10 @@ func TestNew_NeverCallsInfo(t *testing.T) {
 }
 
 func TestPasskeyRoutes_FollowInfoPerRequest(t *testing.T) {
-	stub := &stubAuth{validate: auth.Session{User: auth.User{Username: "alex"}}, passkeyErr: auth.ErrWebAuthnDisabled}
+	// passkeyErr is a plain error (a 500): since Plan C an
+	// ErrWebAuthnDisabled from the backend is itself a 404, which would
+	// hide whether the route reached the handler.
+	stub := &stubAuth{validate: auth.Session{User: auth.User{Username: "alex"}}, passkeyErr: errors.New("stub passkey error")}
 	h := newStubHandler(t, stub)
 	routes := []struct{ method, path string }{
 		{http.MethodPost, "/api/webauthn/login/begin"},

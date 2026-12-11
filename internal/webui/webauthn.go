@@ -12,19 +12,30 @@ import (
 	"github.com/archer-developer/miranda/internal/auth"
 )
 
-// passkeyAuthError answers the two auth-seam errors every passkey endpoint
-// shares — ErrUnavailable (502, see authUnavailable) and ErrInvalidSession
-// (401: the session died between the middleware and this call) — and
-// reports whether it did.
+// passkeyAuthError answers the auth-seam errors every passkey endpoint
+// shares and reports whether it did:
+//   - ErrUnavailable: 502 (see authUnavailable);
+//   - ErrInvalidSession: 401 (the session died between the middleware and
+//     this call);
+//   - ErrWebAuthnDisabled: 404 WEBAUTHN_DISABLED, as requirePasskeys
+//     answers (passkeys were switched off since Info was cached);
+//   - ErrOriginNotAllowed: 403 (miranda-auth refused a ceremony run on an
+//     origin outside the miranda client's allowed_origins; §5.2).
 func passkeyAuthError(w http.ResponseWriter, err error) bool {
 	if authUnavailable(w, err) {
 		return true
 	}
-	if errors.Is(err, auth.ErrInvalidSession) {
+	switch {
+	case errors.Is(err, auth.ErrInvalidSession):
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return true
+	case errors.Is(err, auth.ErrWebAuthnDisabled):
+		http.Error(w, "WEBAUTHN_DISABLED", http.StatusNotFound)
+	case errors.Is(err, auth.ErrOriginNotAllowed):
+		http.Error(w, "origin not allowed: "+err.Error(), http.StatusForbidden)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // cookieToken reads the session cookie requireAuthAPI already validated.
@@ -117,6 +128,10 @@ func (h *Handler) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Reques
 	if authUnavailable(w, err) {
 		return
 	}
+	if errors.Is(err, auth.ErrWebAuthnDisabled) {
+		http.Error(w, "WEBAUTHN_DISABLED", http.StatusNotFound)
+		return
+	}
 	h.logger.Warn("webauthn: discoverable login begin failed",
 		"error", err, "remote_addr", r.RemoteAddr, "user_agent", r.UserAgent())
 	http.Error(w, "internal error", http.StatusInternalServerError)
@@ -189,7 +204,7 @@ func (h *Handler) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reque
 		// already worked around).
 		h.logger.Warn("webauthn: discoverable login failed",
 			"error", err, "remote_addr", r.RemoteAddr, "user_agent", r.UserAgent())
-		http.Error(w, "login failed: "+err.Error(), http.StatusUnauthorized)
+		http.Error(w, "login failed: "+err.Error(), passkeyLoginStatus(err))
 		return
 	}
 
@@ -202,6 +217,24 @@ func (h *Handler) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reque
 
 	h.setSessionCookie(w, r, user, sess)
 	writeJSON(w, map[string]string{"redirect": "/"})
+}
+
+// passkeyLoginStatus is the status of a failed passkey login/finish that
+// isn't an outage or ErrInternal: 403 for ORIGIN_NOT_ALLOWED, 400 for a
+// malformed credential, 404 when passkeys are off, and 401 as before for
+// everything else (INVALID_CEREMONY, INVALID_ASSERTION). login.js shows
+// one generic message for all of them.
+func passkeyLoginStatus(err error) int {
+	switch {
+	case errors.Is(err, auth.ErrOriginNotAllowed):
+		return http.StatusForbidden
+	case errors.Is(err, auth.ErrBadCredential):
+		return http.StatusBadRequest
+	case errors.Is(err, auth.ErrWebAuthnDisabled):
+		return http.StatusNotFound
+	default:
+		return http.StatusUnauthorized
+	}
 }
 
 // handleWebAuthnListCredentials lists the logged-in user's registered
@@ -240,6 +273,12 @@ func (h *Handler) handleWebAuthnDeleteCredential(w http.ResponseWriter, r *http.
 
 	if err := h.passkeys.DeleteCredential(r.Context(), token, id); err != nil {
 		if passkeyAuthError(w, err) {
+			return
+		}
+		if errors.Is(err, auth.ErrLastKeySlot) {
+			// profile.js shows profile_passkey_last_slot for a 409.
+			h.logger.Warn("webauthn: refused to delete the passkey holding the last key slot", "username", currentUser(r).Username)
+			http.Error(w, "this passkey holds your only key slot", http.StatusConflict)
 			return
 		}
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -302,6 +341,10 @@ func (h *Handler) handleWebAuthnRegisterProbeBegin(w http.ResponseWriter, r *htt
 	options, err := h.passkeys.BeginProbe(r.Context(), token, credentialID)
 	if err != nil {
 		if passkeyAuthError(w, err) {
+			return
+		}
+		if errors.Is(err, auth.ErrUnknownCredential) {
+			http.Error(w, "unknown credential", http.StatusNotFound)
 			return
 		}
 		h.logger.Warn("webauthn: begin key probe failed", "username", currentUser(r).Username, "error", err)

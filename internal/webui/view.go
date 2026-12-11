@@ -128,7 +128,12 @@ type loginPageData struct {
 	// Unavailable is a password login the auth backend couldn't answer
 	// (?error=unavailable): "auth service unavailable", not the
 	// wrong-password message.
-	Unavailable     bool
+	Unavailable bool
+	// RateLimited is a password login miranda-auth refused with
+	// RATE_LIMITED (?error=rate_limited&retry=<minutes>); RateLimitedText
+	// is login_rate_limited with the minutes filled in.
+	RateLimited     bool
+	RateLimitedText string
 	Languages       []languageOption
 	WebAuthnEnabled bool
 	AssetVersion    string
