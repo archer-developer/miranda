@@ -55,7 +55,7 @@ type UploadResponse struct {
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	sessionUser, err := s.authorize(r)
 	if err != nil {
-		writeAuthError(w, err)
+		s.writeAuthError(w, err)
 		return
 	}
 	if s.upload == nil {
@@ -247,7 +247,7 @@ func (s *Server) handleFilesServe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	sessionUser, err := s.authorize(r)
 	if err != nil {
-		writeAuthError(w, err)
+		s.writeAuthError(w, err)
 		return
 	}
 	if s.upload == nil {

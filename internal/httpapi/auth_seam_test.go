@@ -5,8 +5,10 @@ package httpapi
 // implementation never reports and Plan C's remote client will.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -127,4 +129,24 @@ func TestAuthorize_InvalidSessionFallsBackToTheBearerToken(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, postInput(t, ts.URL, "tok", "secret", agentloop.InputRequest{Source: "cli", UserID: "bob", Text: "hi"}))
 	require.Equal(t, http.StatusUnauthorized, postInput(t, ts.URL, "tok", "", agentloop.InputRequest{Source: "web_ui", Text: "hi"}))
+}
+
+// Plan C: the 502 branch logs the session-check error, never the cookie;
+// a plain 401 logs nothing.
+func TestAuthorize_SessionCheckFailureIsLoggedWithoutTheToken(t *testing.T) {
+	var logs bytes.Buffer
+	o, _, _ := newTestOrchestrator(t, llmtest.New("local", llmtest.Response{Text: "hi"}))
+	server := NewServer(o, o.Hub(), "bearer-secret", nil, slog.New(slog.NewTextHandler(&logs, nil)), nil,
+		failingSessions{err: auth.Wrap(auth.ErrUnavailable, errors.New("dial tcp: connection refused"))})
+	ts := httptest.NewServer(server)
+	t.Cleanup(ts.Close)
+
+	require.Equal(t, http.StatusUnauthorized, statusOf(t, http.MethodPost, ts.URL+"/api/v1/input", "", ""))
+	require.NotContains(t, logs.String(), "level=WARN", "a request without credentials is not an auth-service problem")
+
+	require.Equal(t, http.StatusBadGateway, statusOf(t, http.MethodPost, ts.URL+"/api/v1/input", "cookie-secret-Zq7", ""))
+	require.Contains(t, logs.String(), `level=WARN msg="auth: session check failed"`)
+	require.Contains(t, logs.String(), "connection refused")
+	require.NotContains(t, logs.String(), "cookie-secret-Zq7")
+	require.NotContains(t, logs.String(), "bearer-secret")
 }

@@ -172,7 +172,7 @@ func (s *Server) handleInput(w http.ResponseWriter, r *http.Request) {
 
 	sessionUser, err := s.authorize(r)
 	if err != nil {
-		writeAuthError(w, err)
+		s.writeAuthError(w, err)
 		return
 	}
 
@@ -256,13 +256,15 @@ var errUnauthorized = errors.New("httpapi: unauthorized")
 
 // writeAuthError answers an authorize failure: 401 for errUnauthorized,
 // 502 for a failed session check (extraction plan §4.4: an outage must not
-// look like a logout to the browser). The local implementation only ever
+// look like a logout to the browser), logged with its error — never the
+// token, which no auth error carries. The local implementation only ever
 // fails a session check with auth.ErrInvalidSession.
-func writeAuthError(w http.ResponseWriter, err error) {
+func (s *Server) writeAuthError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errUnauthorized) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	s.logger.Warn("auth: session check failed", "error", err)
 	http.Error(w, "auth service unavailable", http.StatusBadGateway)
 }
 
@@ -280,7 +282,7 @@ func (s *Server) bearerAuthorized(r *http.Request) bool {
 // not something to leave open to anyone who finds the URL.
 func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.authorize(r); err != nil {
-		writeAuthError(w, err)
+		s.writeAuthError(w, err)
 		return
 	}
 
@@ -348,7 +350,7 @@ func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleWSChat(w http.ResponseWriter, r *http.Request) {
 	sessionUser, err := s.authorize(r)
 	if err != nil {
-		writeAuthError(w, err)
+		s.writeAuthError(w, err)
 		return
 	}
 	if sessionUser == "" || sessionUser != r.PathValue("username") {
