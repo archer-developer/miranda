@@ -84,7 +84,7 @@ func authUnavailable(w http.ResponseWriter, err error) bool {
 // passkeysEnabled asks the Authenticator whether passkeys are on. It is
 // asked whenever it is needed, never once at start-up, so an auth outage
 // while Miranda starts doesn't break the web UI; the remote implementation
-// may cache GET /v1/info itself (Plan C).
+// caches GET /v1/info for 60 s (authclient.InfoCacheTTL).
 func (h *Handler) passkeysEnabled(ctx context.Context) (bool, error) {
 	info, err := h.authn.Info(ctx)
 	if err != nil {

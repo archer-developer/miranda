@@ -8,21 +8,22 @@
 // plan §4.2): opaque session tokens and ceremony ids, raw JSON for WebAuthn
 // options and credentials, key_bearing and expires_at on every session, and
 // one sentinel error per contract error code (see errors.go). Two
-// implementations exist or will:
-//   - internal/authlocal (today): in-process, wrapping Miranda's own
+// implementations exist; config auth.mode picks one:
+//   - internal/authlocal (local): in-process, wrapping Miranda's own
 //     packages with exactly the behaviour Miranda had before this seam;
-//   - internal/authclient (Plan C): miranda-auth over HTTPS.
+//   - internal/authclient (remote): miranda-auth over HTTPS.
 //
-// Requirement on the remote implementation (Plan C): its Authenticator and
+// Requirement on the remote implementation: its Authenticator and
 // SessionValidator are built from one client sharing one introspection
 // cache, and Authenticator.Logout evicts the token from that cache. Two
 // clients, or two caches, would let a logged-out cookie keep validating
-// from the stale cache until the entry expired.
+// from the stale cache until the entry expired. authclient meets it by
+// construction: one *authclient.Client implements all four interfaces.
 //
 // Callers pass the browser's WebAuthn JSON through unchanged, Miranda's
 // sibling fields (ceremonyId, nickname, credentialId) included. The local
 // implementation hands it to internal/webauthn as before; the remote one
-// (Plan C's relay) strips those fields before sending the credential.
+// (internal/authclient) strips those fields before sending the credential.
 //
 // This package imports nothing from Miranda, so both can depend on it.
 package auth

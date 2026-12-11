@@ -32,8 +32,8 @@
 //     an unlock→Create. miranda-auth closes both with a per-user lock
 //     (extraction plan §4.3); this package keeps today's races.
 //
-// Plan C replaces this package with an HTTPS client of miranda-auth; Phase
-// 5 deletes it.
+// auth.mode remote uses internal/authclient (miranda-auth over HTTPS)
+// instead; Phase 5 deletes this package.
 package authlocal
 
 import (

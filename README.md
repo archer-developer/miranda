@@ -108,7 +108,11 @@ MIRANDA_CONFIG_DIR=./config-dev ./miranda
 
 ```bash
 make test    # unit tests + a black-box agent-loop integration test
-make check   # fmt + lint + test — run before committing
+make test-integration  # the whole suite plus the tests against a real
+                       # miranda-auth built from ../miranda-auth
+                       # (MIRANDA_AUTH_SRC=... to point elsewhere)
+make check   # fmt + lint + vulncheck + test-integration — run before
+             # committing; fails if miranda-auth isn't found
 ```
 
 ### Deploying
@@ -500,6 +504,33 @@ or by speaking through HA. `ha_user_id` bridges the two: HA sends its own
 speaker-recognition id with every voice turn, and if it matches, Miranda
 maps it to that user automatically (an unmatched id is logged so you can
 find the right value).
+
+### Auth service (miranda-auth)
+
+By default (`auth.mode: local`) Miranda checks passwords, keeps login
+sessions, passkeys and the encryption keyring itself. With
+`auth.mode: remote` all of that lives in
+[miranda-auth](https://github.com/archer-developer/miranda-auth), a separate
+service on the same host that the baby terminal shares; Miranda keeps its
+login page and cookie and relays every login, session check, passkey call
+and key lookup to it over HTTPS:
+
+```yaml
+auth:
+  mode: remote
+  url: "https://127.0.0.1:8795"
+  token_env: MIRANDA_AUTH_CLIENT_TOKEN   # Miranda's client token, in .env
+  ca_cert: "data/tls/miranda-auth-cert.pem"  # miranda-auth's data/tls/cert.pem
+  cert_sha256: ""                        # optional extra pin
+```
+
+In remote mode `users[].password_hash` and the `webauthn` section are
+unused (passwords and passkeys are miranda-auth's), and every user in
+`users` must also exist in miranda-auth: start-up logs a warning for any
+that doesn't. While miranda-auth is unreachable, nobody can log in,
+pages answer `502` without logging anyone out, and encrypted tool calls
+fail instead of running without the key. A miranda-auth restart locks every
+user's key until they log in to the web UI again.
 
 ### Passkey (WebAuthn) login
 
