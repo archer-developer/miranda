@@ -26,14 +26,11 @@ import (
 	texttemplate "text/template"
 	"time"
 
-	"github.com/go-webauthn/webauthn/protocol"
-
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/notify"
 	"github.com/archer-developer/miranda/internal/replyformat"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
-	"github.com/archer-developer/miranda/internal/webauthn"
 )
 
 //go:embed templates/index.html templates/login.html templates/manifest.webmanifest
@@ -68,29 +65,10 @@ type TurnTracker interface {
 	TurnStatus(userID string) (inProgress bool, startedAt time.Time)
 }
 
-// WebAuthnService is the subset of *webauthn.Service the dashboard needs
-// for passkey registration/login/management. A nil WebAuthnService passed
-// to New disables the feature entirely — see New's doc comment.
-type WebAuthnService interface {
-	BeginRegistration(ctx context.Context, username, ceremonyKey string) (*protocol.CredentialCreation, error)
-	FinishRegistration(ctx context.Context, username, ceremonyKey, nickname string, body []byte) (webauthn.CredentialInfo, error)
-	BeginDiscoverableLogin(ctx context.Context) (*protocol.CredentialAssertion, string, error)
-	FinishDiscoverableLogin(ctx context.Context, ceremonyID string, body []byte) (username string, credentialID, prfOutput []byte, err error)
-	ListCredentials(ctx context.Context, username string) ([]webauthn.CredentialInfo, error)
-	DeleteCredential(ctx context.Context, username string, credentialID []byte) error
-	// BeginKeyProbe/FinishKeyProbe run a follow-up assertion ceremony scoped
-	// to one just-registered credential, so a KeyringService (below) can
-	// capture its PRF output right after registration — see
-	// internal/webauthn.Service.BeginKeyProbe's doc comment.
-	BeginKeyProbe(ctx context.Context, username, ceremonyKey string, credentialID []byte) (*protocol.CredentialAssertion, error)
-	FinishKeyProbe(ctx context.Context, username, ceremonyKey string, body []byte) (credentialID, prfOutput []byte, err error)
-}
-
 // Notify is the subset of *notify.Service the dashboard needs for the
 // bell/notifications screen and the optional Web Push subscribe/unsubscribe
 // endpoints. A nil Notify passed to New disables every /api/notifications
-// and /api/push/* route entirely — see New's doc comment, mirroring
-// WebAuthnService's nil-disables convention.
+// and /api/push/* route entirely — see New's doc comment.
 type Notify interface {
 	ListForUser(ctx context.Context, userID string, limit int) ([]notify.Notification, error)
 	UnreadCount(ctx context.Context, userID string) (int, error)
@@ -105,22 +83,6 @@ type Notify interface {
 	VAPIDPublicKey() string
 }
 
-// KeyringService is the subset of *keyring.Service the dashboard needs to
-// unlock/lock a user's master key around login/logout, and to add a newly
-// registered passkey's wrapped-key slot — see internal/keyring and
-// docs/encryption.md for the full design. The keyring has no config
-// toggle — cmd/miranda always passes a real one — so a nil KeyringService
-// here only ever happens in tests that don't exercise it: login/logout
-// simply skip these calls, and the passkey registration flow skips its
-// PRF probe follow-up too.
-type KeyringService interface {
-	UnlockWithPassword(ctx context.Context, username, password string) error
-	UnlockWithPRF(ctx context.Context, username string, credentialID, prfOutput []byte) error
-	AddPasskeySlot(ctx context.Context, username string, credentialID, prfOutput []byte) error
-	Lock(username string)
-	RemoveSlotForCredential(ctx context.Context, username string, credentialID []byte) error
-}
-
 // Handler serves the dashboard page, its static assets, the auth flow, the
 // dialog history JSON API, the current user's memory file API, and
 // (optionally) passkey registration/login.
@@ -132,11 +94,11 @@ type Handler struct {
 	history         History
 	memory          Memory
 	turns           TurnTracker
-	webauthn        WebAuthnService // nil disables passkey login/registration entirely
-	notify          Notify          // nil disables /api/notifications and /api/push/* entirely
-	keyring         KeyringService  // nil only in tests — cmd/miranda always passes a real one
+	notify          Notify // nil disables /api/notifications and /api/push/* entirely
+	authn           auth.Authenticator
+	sessions        auth.SessionValidator
+	passkeys        auth.PasskeyService
 	users           *users.Registry
-	sessions        *session.Store
 	defaultLanguage string
 	avatarsDir      string // see New's doc comment; "" disables avatar upload/serving entirely
 	assetVersion    string // see staticAssetVersion; templates embed this in /static/v<version>/ URLs
@@ -175,19 +137,22 @@ func staticAssetVersion(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(h.Sum(nil))[:12], nil
 }
 
-// New builds a Handler. usersRegistry and sessions back the mandatory login
-// flow (see auth.go) — with an empty usersRegistry, nobody can log in and
-// the dashboard is unreachable, which is the intended fail-closed state
-// rather than a bug to work around. avatarsDir, if non-empty, is served at
-// /static/avatars/ for UserConfig.Avatar values that name a local file
-// rather than an http(s) URL. webauthnSvc may be nil (config.WebAuthnConfig.Enabled
-// false, the default) — in that case the six /api/webauthn/* routes are
-// never registered at all, and the frontend's own capability check
-// (window.PublicKeyCredential) keeps the passkey UI hidden; nothing in this
-// package needs a separate "is it enabled" branch beyond this one nil check.
-// keyringSvc may independently be nil in tests that don't exercise it — see
-// KeyringService's doc comment.
-func New(h History, mem Memory, turns TurnTracker, webauthnSvc WebAuthnService, notifySvc Notify, keyringSvc KeyringService, usersRegistry *users.Registry, sessions *session.Store, defaultLanguage, avatarsDir string, logger *slog.Logger) (*Handler, error) {
+// New builds a Handler. authn, sessions and passkeys (internal/auth) back
+// the mandatory login flow (see auth.go) and passkey management (see
+// webauthn.go); usersRegistry resolves a session's username to the full
+// account — with an empty registry, nobody can log in and the dashboard is
+// unreachable, which is the intended fail-closed state rather than a bug to
+// work around. avatarsDir, if non-empty, is served at /static/avatars/ for
+// UserConfig.Avatar values that name a local file rather than an http(s)
+// URL.
+//
+// New never calls the auth backend, so an auth outage while Miranda starts
+// doesn't stop the web UI. Whether passkeys are on is asked per request
+// (authn.Info): with passkeys disabled (config.WebAuthnConfig.Enabled
+// false, the default) the eight /api/webauthn/* routes answer 404
+// WEBAUTHN_DISABLED and the templates hide the passkey UI; when Info fails
+// they answer 502.
+func New(h History, mem Memory, turns TurnTracker, notifySvc Notify, authn auth.Authenticator, sessions auth.SessionValidator, passkeys auth.PasskeyService, usersRegistry *users.Registry, defaultLanguage, avatarsDir string, logger *slog.Logger) (*Handler, error) {
 	indexTmpl, err := template.ParseFS(templatesFS, "templates/index.html")
 	if err != nil {
 		return nil, fmt.Errorf("webui: parse index template: %w", err)
@@ -212,11 +177,11 @@ func New(h History, mem Memory, turns TurnTracker, webauthnSvc WebAuthnService, 
 		history:         h,
 		memory:          mem,
 		turns:           turns,
-		webauthn:        webauthnSvc,
 		notify:          notifySvc,
-		keyring:         keyringSvc,
-		users:           usersRegistry,
+		authn:           authn,
 		sessions:        sessions,
+		passkeys:        passkeys,
+		users:           usersRegistry,
 		defaultLanguage: defaultLanguage,
 		avatarsDir:      avatarsDir,
 		assetVersion:    assetVersion,
@@ -267,29 +232,23 @@ func New(h History, mem Memory, turns TurnTracker, webauthnSvc WebAuthnService, 
 		mux.Handle("POST /api/profile/avatar", handler.requireAuthAPI(http.HandlerFunc(handler.handlePostAvatar)))
 	}
 
-	if webauthnSvc != nil {
-		// Registration/management require being logged in already (adding a
-		// passkey from the profile screen); login is of course the one pair
-		// that must be reachable while unauthenticated — it *is* a login
-		// mechanism.
-		mux.Handle("POST /api/webauthn/register/begin", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnRegisterBegin)))
-		mux.Handle("POST /api/webauthn/register/finish", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnRegisterFinish)))
-		mux.HandleFunc("POST /api/webauthn/login/begin", handler.handleWebAuthnLoginBegin)
-		mux.HandleFunc("POST /api/webauthn/login/finish", handler.handleWebAuthnLoginFinish)
-		mux.Handle("GET /api/webauthn/credentials", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnListCredentials)))
-		mux.Handle("DELETE /api/webauthn/credentials/{id}", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnDeleteCredential)))
-		if keyringSvc != nil {
-			// The PRF-capture follow-up ceremony (see
-			// internal/webauthn.Service.BeginKeyProbe) only makes sense when
-			// there's a KeyringService to hand its output to — with
-			// webauthnSvc set but keyringSvc nil (passkeys enabled, data
-			// encryption not), registration completes without ever running
-			// this pair, same as if the credential's authenticator simply
-			// didn't support PRF.
-			mux.Handle("POST /api/webauthn/register/probe-begin", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnRegisterProbeBegin)))
-			mux.Handle("POST /api/webauthn/register/probe-finish", handler.requireAuthAPI(http.HandlerFunc(handler.handleWebAuthnRegisterProbeFinish)))
-		}
+	// Registration/management require being logged in already (adding a
+	// passkey from the profile screen); login is of course the one pair
+	// that must be reachable while unauthenticated — it *is* a login
+	// mechanism. The probe pair is the PRF-capture follow-up ceremony (see
+	// internal/webauthn.Service.BeginKeyProbe). Every route is registered
+	// always and gated per request by requirePasskeys (auth Info).
+	passkeyAPI := func(next http.HandlerFunc) http.Handler {
+		return handler.requirePasskeys(handler.requireAuthAPI(next))
 	}
+	mux.Handle("POST /api/webauthn/register/begin", passkeyAPI(handler.handleWebAuthnRegisterBegin))
+	mux.Handle("POST /api/webauthn/register/finish", passkeyAPI(handler.handleWebAuthnRegisterFinish))
+	mux.Handle("POST /api/webauthn/login/begin", handler.requirePasskeys(http.HandlerFunc(handler.handleWebAuthnLoginBegin)))
+	mux.Handle("POST /api/webauthn/login/finish", handler.requirePasskeys(http.HandlerFunc(handler.handleWebAuthnLoginFinish)))
+	mux.Handle("GET /api/webauthn/credentials", passkeyAPI(handler.handleWebAuthnListCredentials))
+	mux.Handle("DELETE /api/webauthn/credentials/{id}", passkeyAPI(handler.handleWebAuthnDeleteCredential))
+	mux.Handle("POST /api/webauthn/register/probe-begin", passkeyAPI(handler.handleWebAuthnRegisterProbeBegin))
+	mux.Handle("POST /api/webauthn/register/probe-finish", passkeyAPI(handler.handleWebAuthnRegisterProbeFinish))
 
 	if notifySvc != nil {
 		mux.Handle("GET /api/notifications", handler.requireAuthAPI(http.HandlerFunc(handler.handleGetNotifications)))
@@ -364,6 +323,12 @@ func (h *Handler) handleManifest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
+	passkeys, err := h.passkeysEnabled(r.Context())
+	if err != nil {
+		h.logger.Warn("auth: info failed", "error", err)
+		http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
+		return
+	}
 	user := currentUser(r)
 	lang := h.resolveLanguage(r, user)
 	strings := localizedStrings(lang)
@@ -376,7 +341,7 @@ func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		User:            userView,
 		UserJSON:        toJSON(userView),
 		Languages:       languageOptions(lang),
-		WebAuthnEnabled: h.webauthn != nil,
+		WebAuthnEnabled: passkeys,
 		NotifyEnabled:   h.notify != nil,
 		PushEnabled:     h.notify != nil && h.notify.WebPushEnabled(),
 		AssetVersion:    h.assetVersion,

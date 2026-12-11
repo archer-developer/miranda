@@ -65,7 +65,11 @@ if (button && isSupported()) {
       location.href = redirect || "/";
     } catch (err) {
       console.error("webauthn: biometric login failed", err);
-      errorEl.textContent = t("login_biometric_error", "Biometric sign-in failed. Try your password instead.");
+      // 502: the auth service couldn't answer, so the passkey itself may
+      // be fine; anything else is the generic biometric failure.
+      errorEl.textContent = err?.status === 502
+        ? t("login_unavailable", "The sign-in service is unavailable. Try again later.")
+        : t("login_biometric_error", "Biometric sign-in failed. Try your password instead.");
       errorEl.classList.remove("hidden");
       button.disabled = false;
     }

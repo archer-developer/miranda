@@ -2,9 +2,12 @@ package webui
 
 import (
 	"context"
+	"errors"
+	"math"
 	"net/http"
+	"time"
 
-	"github.com/archer-developer/miranda/internal/session"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -16,8 +19,11 @@ const userCtxKey ctxKey = iota
 // to the login page.
 func (h *Handler) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := h.authenticatedUser(r)
-		if !ok {
+		user, err := h.authenticatedUser(r)
+		if err != nil {
+			if sessionCheckFailed(w, err) {
+				return
+			}
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
@@ -30,12 +36,76 @@ func (h *Handler) requireAuth(next http.Handler) http.Handler {
 // navigation.
 func (h *Handler) requireAuthAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := h.authenticatedUser(r)
-		if !ok {
+		user, err := h.authenticatedUser(r)
+		if err != nil {
+			if sessionCheckFailed(w, err) {
+				return
+			}
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, user)))
+	})
+}
+
+// errAuthUnavailableText is the body of every 502 the web UI answers when
+// the auth backend couldn't give an answer.
+const errAuthUnavailableText = "auth service unavailable"
+
+// sessionCheckFailed answers 502 and reports true when a session check
+// failed with anything but ErrInvalidSession: ErrUnavailable, ErrInternal,
+// ErrRateLimited or any other error means the session's state is unknown
+// (extraction plan §4.4). Never a 401 or a redirect, which auth-fetch.js
+// treats as "logged out", so an outage doesn't throw every user back to the
+// login page. The local implementation only ever returns ErrInvalidSession.
+func sessionCheckFailed(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, auth.ErrInvalidSession) {
+		return false
+	}
+	http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
+	return true
+}
+
+// authUnavailable answers 502 and reports true when err is ErrUnavailable:
+// the auth backend couldn't be reached. Used where every other error has
+// its own answer (the login and passkey endpoints).
+func authUnavailable(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, auth.ErrUnavailable) {
+		return false
+	}
+	http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
+	return true
+}
+
+// passkeysEnabled asks the Authenticator whether passkeys are on. It is
+// asked whenever it is needed, never once at start-up, so an auth outage
+// while Miranda starts doesn't break the web UI; the remote implementation
+// may cache GET /v1/info itself (Plan C).
+func (h *Handler) passkeysEnabled(ctx context.Context) (bool, error) {
+	info, err := h.authn.Info(ctx)
+	if err != nil {
+		return false, err
+	}
+	return info.WebAuthnEnabled, nil
+}
+
+// requirePasskeys gates every /api/webauthn/* route on Info: 404
+// WEBAUTHN_DISABLED while passkeys are off (the routes were never
+// registered before, also a 404), 502 when Info fails. It runs before the
+// session check, so a disabled route is a 404 for everyone.
+func (h *Handler) requirePasskeys(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		enabled, err := h.passkeysEnabled(r.Context())
+		if err != nil {
+			h.logger.Warn("auth: info failed", "error", err)
+			http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
+			return
+		}
+		if !enabled {
+			http.Error(w, "WEBAUTHN_DISABLED", http.StatusNotFound)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -51,18 +121,23 @@ func (h *Handler) handleSessionCheck(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// authenticatedUser validates the session cookie, if any, against the
-// session store and resolves it to the full User record.
-func (h *Handler) authenticatedUser(r *http.Request) (users.User, bool) {
-	cookie, err := r.Cookie(session.CookieName)
+// authenticatedUser validates the session cookie, if any, and resolves it
+// to the full User record. A session whose user the registry doesn't know
+// is treated as no session (ErrInvalidSession).
+func (h *Handler) authenticatedUser(r *http.Request) (users.User, error) {
+	cookie, err := r.Cookie(auth.CookieName)
 	if err != nil {
-		return users.User{}, false
+		return users.User{}, auth.ErrInvalidSession
 	}
-	username, ok := h.sessions.Validate(cookie.Value)
+	sess, err := h.sessions.Validate(r.Context(), cookie.Value)
+	if err != nil {
+		return users.User{}, err
+	}
+	u, ok := h.users.Get(sess.User.Username)
 	if !ok {
-		return users.User{}, false
+		return users.User{}, auth.ErrInvalidSession
 	}
-	return h.users.Get(username)
+	return u, nil
 }
 
 // currentUser reads the User a requireAuth*/requireAuthAPI middleware
@@ -76,8 +151,14 @@ func currentUser(r *http.Request) *users.User {
 }
 
 func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.authenticatedUser(r); ok {
+	if _, err := h.authenticatedUser(r); err == nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	passkeys, err := h.passkeysEnabled(r.Context())
+	if err != nil {
+		h.logger.Warn("auth: info failed", "error", err)
+		http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
 		return
 	}
 
@@ -88,9 +169,10 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		Strings:         strings,
 		StringsJSON:     stringsJSON(strings),
 		Error:           r.URL.Query().Get("error") == "1",
+		Unavailable:     r.URL.Query().Get("error") == "unavailable",
 		Expired:         r.URL.Query().Get("expired") == "1",
 		Languages:       languageOptions(lang),
-		WebAuthnEnabled: h.webauthn != nil,
+		WebAuthnEnabled: passkeys,
 		AssetVersion:    h.assetVersion,
 	}
 
@@ -102,52 +184,59 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	_ = h.loginTmpl.Execute(w, data)
 }
 
+// handleLoginSubmit logs in with the password form. The Authenticator
+// verifies the password, unlocks the user's key best-effort (a keyring
+// failure never fails a login) and creates the session. An unreachable auth
+// backend redirects back with ?error=unavailable ("auth service
+// unavailable", never the wrong-password message); any other failure with
+// ?error=1.
 func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
 		return
 	}
 
-	password := r.FormValue("password")
-	user, ok := h.users.Authenticate(r.FormValue("username"), password)
+	sess, err := h.authn.LoginPassword(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	if errors.Is(err, auth.ErrUnavailable) {
+		h.logger.Warn("auth: password login failed, auth service unavailable", "error", err)
+		http.Redirect(w, r, "/login?error=unavailable", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
+		return
+	}
+	user, ok := h.users.Get(sess.User.Username)
 	if !ok {
+		h.dropOrphanSession(r.Context(), sess)
 		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
 		return
 	}
 
-	// Best-effort: derive/unwrap this user's master key from the plaintext
-	// password while it's still in scope (never persisted — see
-	// internal/keyring). A keyring failure must never turn into a login
-	// failure; it just means encrypted-data tools stay unavailable this
-	// session, same as if the feature were disabled.
-	if h.keyring != nil {
-		if err := h.keyring.UnlockWithPassword(r.Context(), user.Username, password); err != nil {
-			h.logger.Warn("keyring: unlock with password failed", "username", user.Username, "error", err)
-		}
-	}
-
-	if err := h.issueSessionCookie(w, r, user); err != nil {
-		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
-		return
-	}
-
+	h.setSessionCookie(w, r, user, sess)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// issueSessionCookie creates a session for user and sets the session
-// cookie — the final step shared by every login method (password form,
-// WebAuthn — see webauthn.go's login/finish handler), so the two auth paths
-// can never drift apart on cookie attributes or first-login language
-// adoption.
-func (h *Handler) issueSessionCookie(w http.ResponseWriter, r *http.Request, user users.User) error {
-	token, err := h.sessions.Create(user.Username)
-	if err != nil {
-		return err
+// dropOrphanSession logs out a session the auth backend issued for a user
+// Miranda's registry doesn't know (a config mismatch; extraction plan
+// §5.2), so no session, and no unlocked key, is left behind that nothing
+// uses. Unreachable with the local implementation, which only knows
+// registry users.
+func (h *Handler) dropOrphanSession(ctx context.Context, sess auth.Session) {
+	h.logger.Warn("auth: login for a user missing from users.yaml, session dropped", "username", sess.User.Username)
+	if err := h.authn.Logout(ctx, sess.Token); err != nil {
+		h.logger.Warn("auth: dropping orphan session failed", "username", sess.User.Username, "error", err)
 	}
+}
 
+// setSessionCookie sets the session cookie — the final step shared by
+// every login method (password form, WebAuthn — see webauthn.go's
+// login/finish handler), so the two auth paths can never drift apart on
+// cookie attributes or first-login language adoption.
+func (h *Handler) setSessionCookie(w http.ResponseWriter, r *http.Request, user users.User, sess auth.Session) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     session.CookieName,
-		Value:    token,
+		Name:     auth.CookieName,
+		Value:    sess.Token,
 		Path:     "/",
 		HttpOnly: true,
 		// Lax rather than Strict: still blocks the cookie on cross-site POSTs
@@ -155,7 +244,7 @@ func (h *Handler) issueSessionCookie(w http.ResponseWriter, r *http.Request, use
 		// to work. No separate CSRF token — this is a small home-LAN
 		// dashboard, not a multi-tenant public service.
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(h.sessions.TTL().Seconds()),
+		MaxAge:   cookieMaxAge(sess.ExpiresAt),
 	})
 
 	// First login this session: adopt the account's preferred language if
@@ -165,24 +254,38 @@ func (h *Handler) issueSessionCookie(w http.ResponseWriter, r *http.Request, use
 			setLangCookie(w, user.Language)
 		}
 	}
-	return nil
 }
 
+// cookieMaxAge is the cookie lifetime in whole seconds until expiresAt,
+// rounded up: a session issued with a 30-day TTL gets exactly 30 days, as
+// it did when Max-Age was the store's TTL. A session that has already
+// expired gets -1 (Max-Age=0, delete the cookie): 0 would mean no Max-Age
+// at all, a cookie that lives until the browser closes.
+func cookieMaxAge(expiresAt time.Time) int {
+	n := int(math.Ceil(time.Until(expiresAt).Seconds()))
+	if n <= 0 {
+		return -1
+	}
+	return n
+}
+
+// handleLogout ends the session and clears the cookie. If the auth backend
+// couldn't end it (any error but ErrInvalidSession, which means there is
+// nothing left to end), the session may still be live: answer 502 and keep
+// the cookie, so the user can try again instead of believing they are
+// logged out.
 func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(session.CookieName); err == nil {
-		// Resolve the username before destroying the session token, so the
-		// user's unlocked master key can be dropped from memory on explicit
-		// logout — the one thing (besides process restart) that ever locks
-		// it, since internal/keyring.Cache has no auto-lock timer.
-		if h.keyring != nil {
-			if username, ok := h.sessions.Validate(cookie.Value); ok {
-				h.keyring.Lock(username)
-			}
+	if cookie, err := r.Cookie(auth.CookieName); err == nil {
+		// Logout also locks the user's master key (see
+		// authlocal.Authenticator.Logout for the exact rule).
+		if err := h.authn.Logout(r.Context(), cookie.Value); err != nil && !errors.Is(err, auth.ErrInvalidSession) {
+			h.logger.Warn("auth: logout failed, session kept", "error", err)
+			http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
+			return
 		}
-		h.sessions.Destroy(cookie.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     session.CookieName,
+		Name:     auth.CookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,

@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/replyformat"
@@ -92,8 +93,40 @@ func mustHash(t *testing.T, password string) string {
 	return hash
 }
 
+// newLocalAuth is the auth stack the handler tests run on: the local
+// implementation (internal/authlocal) over a real session store (1h) and
+// one configured user, "alex"/"555". wa nil disables passkeys; kr nil
+// means a fakeKeyringService.
+func newLocalAuth(t *testing.T, wa authlocal.WebAuthn, kr authlocal.Keyring) authlocal.Deps {
+	t.Helper()
+	cfgs := []config.UserConfig{{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"}}
+	registry, err := users.NewRegistry(cfgs)
+	require.NoError(t, err)
+	if kr == nil {
+		kr = &fakeKeyringService{}
+	}
+	return authlocal.Deps{
+		Users:     registry,
+		Passwords: authlocal.NewPasswords(cfgs),
+		Sessions:  session.NewStore(time.Hour),
+		Keyring:   kr,
+		WebAuthn:  wa,
+		Logger:    testLogger(),
+	}
+}
+
+// newHandlerWith builds a Handler over the local auth implementation d.
+func newHandlerWith(t *testing.T, hist History, mem Memory, turns TurnTracker, notifySvc Notify, d authlocal.Deps, avatarsDir string) *Handler {
+	t.Helper()
+	h, err := New(hist, mem, turns, notifySvc,
+		authlocal.NewAuthenticator(d), authlocal.NewSessionValidator(d.Sessions, d.Users, d.Keyring), authlocal.NewPasskeys(d),
+		d.Users, "ru", avatarsDir, testLogger())
+	require.NoError(t, err)
+	return h
+}
+
 // newTestHandler builds a Handler with one configured user ("alex"/"555")
-// and returns it alongside its Registry/Store so tests can create sessions
+// and returns it alongside its session store so tests can create sessions
 // directly without going through the login form.
 func newTestHandler(t *testing.T, fake *fakeHistory) (*Handler, *session.Store) {
 	t.Helper()
@@ -103,46 +136,25 @@ func newTestHandler(t *testing.T, fake *fakeHistory) (*Handler, *session.Store) 
 
 func newTestHandlerWithMemory(t *testing.T, fake *fakeHistory) (*Handler, *session.Store, *fakeMemory) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	d := newLocalAuth(t, nil, nil)
 	mem := newFakeMemory()
-
-	h, err := New(fake, mem, nil, nil, nil, nil, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions, mem
+	return newHandlerWith(t, fake, mem, nil, nil, d, ""), d.Sessions, mem
 }
 
 // newTestHandlerWithTurns is newTestHandler plus a fakeTurnTracker, for
 // tests covering GET /api/turn-status.
 func newTestHandlerWithTurns(t *testing.T, turns *fakeTurnTracker) (*Handler, *session.Store) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-
-	h, err := New(&fakeHistory{}, newFakeMemory(), turns, nil, nil, nil, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions
+	d := newLocalAuth(t, nil, nil)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), turns, nil, d, ""), d.Sessions
 }
 
 // newTestHandlerWithKeyring is newTestHandler plus a fakeKeyringService, for
 // tests covering the password-login/logout keyring hooks (no WebAuthn).
 func newTestHandlerWithKeyring(t *testing.T, keyringFake *fakeKeyringService) (*Handler, *session.Store) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, nil, nil, keyringFake, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions
+	d := newLocalAuth(t, nil, keyringFake)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, d, ""), d.Sessions
 }
 
 func authedRequest(t *testing.T, sessions *session.Store, method, target string) *http.Request {
@@ -329,11 +341,7 @@ func TestServesLocalAvatarFiles(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "alex.png"), []byte("fake-png-bytes"), 0o644))
 
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "alex", PasswordHash: mustHash(t, "555")}})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, nil, nil, nil, registry, sessions, "ru", dir, testLogger())
-	require.NoError(t, err)
+	h := newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, newLocalAuth(t, nil, nil), dir)
 
 	req := httptest.NewRequest(http.MethodGet, "/static/avatars/alex.png", nil)
 	rec := httptest.NewRecorder()

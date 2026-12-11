@@ -7,14 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/notify"
 	"github.com/archer-developer/miranda/internal/session"
-	"github.com/archer-developer/miranda/internal/users"
 )
 
 // fakeNotify implements Notify with canned results/errors, recording the
@@ -73,15 +70,8 @@ func (f *fakeNotify) VAPIDPublicKey() string { return f.vapidKey }
 // responses and assert on recorded calls.
 func newTestHandlerWithNotify(t *testing.T, fake *fakeNotify) (*Handler, *session.Store) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, nil, fake, nil, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions
+	d := newLocalAuth(t, nil, nil)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, fake, d, ""), d.Sessions
 }
 
 func TestNotificationRoutes_NotRegisteredWhenServiceIsNil(t *testing.T) {

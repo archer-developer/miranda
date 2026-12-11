@@ -9,20 +9,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/session"
-	"github.com/archer-developer/miranda/internal/users"
 	"github.com/archer-developer/miranda/internal/webauthn"
 )
 
 var errBoom = errors.New("boom")
 
-// fakeWebAuthnService implements WebAuthnService with canned
+// fakeWebAuthnService implements authlocal.WebAuthn with canned
 // results/errors, recording the arguments each method was called with so
 // tests can assert the handlers wire request data through correctly.
 type fakeWebAuthnService struct {
@@ -105,8 +102,9 @@ func (f *fakeWebAuthnService) FinishKeyProbe(ctx context.Context, username, cere
 	return f.probeCredentialID, f.probePRFOutput, f.probeFinishErr
 }
 
-// fakeKeyringService implements KeyringService with canned errors,
-// recording the arguments each method was called with.
+// fakeKeyringService implements authlocal.Keyring with canned errors,
+// recording the arguments each method was called with. Get always reports
+// the key locked.
 type fakeKeyringService struct {
 	unlockPasswordErr error
 	unlockPRFErr      error
@@ -142,42 +140,32 @@ func (f *fakeKeyringService) Lock(username string) {
 	f.gotLockUsername = username
 }
 
+func (f *fakeKeyringService) Get(string) ([]byte, bool) {
+	return nil, false
+}
+
 func (f *fakeKeyringService) RemoveSlotForCredential(ctx context.Context, username string, credentialID []byte) error {
 	f.gotRemoveSlotUsername, f.gotRemoveSlotCredentialID = username, credentialID
 	return f.removeSlotErr
 }
 
 // newTestHandlerWithWebAuthn builds a Handler with passkeys enabled (a
-// fakeWebAuthnService), one configured user ("alex"/"555"), and returns the
-// handler, its session store, and the fake so tests can set canned
-// responses and assert on recorded calls.
+// fakeWebAuthnService behind the local auth implementation), one configured
+// user ("alex"/"555"), and returns the handler and its session store; the
+// test keeps the fake to set canned responses and assert on recorded calls.
 func newTestHandlerWithWebAuthn(t *testing.T, fake *fakeWebAuthnService) (*Handler, *session.Store) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, fake, nil, nil, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions
+	d := newLocalAuth(t, fake, nil)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, d, ""), d.Sessions
 }
 
-// newTestHandlerWithWebAuthnAndKeyring is newTestHandlerWithWebAuthn plus a
-// fakeKeyringService, for tests covering the login/logout/registration
-// hooks that unlock/lock/add a wrapped-key slot.
+// newTestHandlerWithWebAuthnAndKeyring is newTestHandlerWithWebAuthn with a
+// caller-supplied fakeKeyringService, for tests covering the
+// login/logout/registration hooks that unlock/lock/add a wrapped-key slot.
 func newTestHandlerWithWebAuthnAndKeyring(t *testing.T, fake *fakeWebAuthnService, keyringFake *fakeKeyringService) (*Handler, *session.Store) {
 	t.Helper()
-	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"},
-	})
-	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
-
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, fake, nil, keyringFake, registry, sessions, "ru", "", testLogger())
-	require.NoError(t, err)
-	return h, sessions
+	d := newLocalAuth(t, fake, keyringFake)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, d, ""), d.Sessions
 }
 
 func TestWebAuthnRoutes_NotRegisteredWhenServiceIsNil(t *testing.T) {
@@ -413,20 +401,6 @@ func TestHandleWebAuthnDeleteCredential_RemovesOrphanedKeyringSlot(t *testing.T)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	require.Equal(t, "alex", keyringFake.gotRemoveSlotUsername)
 	require.Equal(t, rawID, keyringFake.gotRemoveSlotCredentialID)
-}
-
-func TestWebAuthnProbeRoutes_NotRegisteredWithoutKeyring(t *testing.T) {
-	fake := &fakeWebAuthnService{}
-	h, sessions := newTestHandlerWithWebAuthn(t, fake) // webauthn set, keyring nil
-
-	token, err := sessions.Create("alex")
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/api/webauthn/register/probe-begin", bytes.NewReader([]byte(`{"credentialId":"abc"}`)))
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusNotFound, rec.Code, "the probe routes only make sense when there's a keyring to hand PRF output to")
 }
 
 func TestHandleWebAuthnRegisterProbeBegin_ReturnsAssertionForRequestedCredential(t *testing.T) {

@@ -125,7 +125,11 @@ type loginPageData struct {
 	// internal/session.Store's in-memory map) from a wrong-password Error —
 	// same alert box, a message that doesn't imply the user typed something
 	// wrong.
-	Expired         bool
+	Expired bool
+	// Unavailable is a password login the auth backend couldn't answer
+	// (?error=unavailable): "auth service unavailable", not the
+	// wrong-password message.
+	Unavailable     bool
 	Languages       []languageOption
 	WebAuthnEnabled bool
 	AssetVersion    string

@@ -235,11 +235,20 @@ export async function registerPasskey(nickname) {
   return info;
 }
 
+/** An Error carrying the HTTP status that caused it; 502 means the auth
+ * service is unavailable (see login.js). */
+function httpError(message, status) {
+  const err = new Error(`${message}: ${status}`);
+  err.status = status;
+  return err;
+}
+
 /** Drives a passwordless, usernameless login from the login page's
- * biometric button. Resolves to the JSON {redirect} on success. */
+ * biometric button. Resolves to the JSON {redirect} on success; a failed
+ * request rejects with an Error whose .status is the HTTP status. */
 export async function loginWithPasskey() {
   const beginRes = await fetch("/api/webauthn/login/begin", { method: "POST" });
-  if (!beginRes.ok) throw new Error(`begin failed: ${beginRes.status}`);
+  if (!beginRes.ok) throw httpError("begin failed", beginRes.status);
   const options = await beginRes.json();
   const ceremonyId = options.ceremonyId;
   prepareRequestOptions(options.publicKey);
@@ -253,7 +262,7 @@ export async function loginWithPasskey() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!finishRes.ok) throw new Error(`login failed: ${finishRes.status}`);
+  if (!finishRes.ok) throw httpError("login failed", finishRes.status);
   rememberPasskeyLogin();
   return finishRes.json();
 }

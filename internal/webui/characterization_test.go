@@ -23,6 +23,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/keyring"
 	"github.com/archer-developer/miranda/internal/session"
@@ -78,11 +79,19 @@ func newCharStack(t *testing.T, ttl time.Duration, passkeys bool) *charStack {
 	wa, err := webauthn.NewService(charRPID, "Miranda Test", []string{charOrigin}, waStore, webauthn.NewCeremonyStore(time.Minute), registry)
 	require.NoError(t, err)
 
-	var waForHandler WebAuthnService // a true nil interface when disabled
-	if passkeys {
-		waForHandler = wa
+	d := authlocal.Deps{
+		Users:     registry,
+		Passwords: authlocal.NewPasswords(cfgs),
+		Sessions:  sessions,
+		Keyring:   kr,
+		Logger:    testLogger(),
 	}
-	h, err := New(&fakeHistory{}, newFakeMemory(), nil, waForHandler, nil, kr, registry, sessions, "ru", "", testLogger())
+	if passkeys { // left a nil interface when disabled
+		d.WebAuthn = wa
+	}
+	h, err := New(&fakeHistory{}, newFakeMemory(), nil, nil,
+		authlocal.NewAuthenticator(d), authlocal.NewSessionValidator(sessions, registry, kr), authlocal.NewPasskeys(d),
+		registry, "ru", "", testLogger())
 	require.NoError(t, err)
 	return &charStack{handler: h, sessions: sessions, keyring: kr, krStore: krStore, webauthn: wa, waStore: waStore}
 }

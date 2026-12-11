@@ -28,6 +28,7 @@ import (
 	"github.com/archer-developer/miranda-llm/router"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
 	"github.com/archer-developer/miranda/internal/attachments"
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/backup"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/envfile"
@@ -365,11 +366,12 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	sessions := session.NewStore(sessionTTL)
 
 	// webauthnSvc stays a true nil interface (not a nil *webauthn.Service)
-	// when disabled, so webui.New's "webauthnSvc != nil" check to skip
-	// registering the passkey routes actually works — assigning a nil
-	// *webauthn.Service to an interface variable would produce a non-nil
-	// interface wrapping a nil pointer, the classic Go footgun.
-	var webauthnSvc webui.WebAuthnService
+	// when disabled, so authlocal's "WebAuthn != nil" check (which drives
+	// auth.Info.WebAuthnEnabled, and with it whether webui's passkey routes
+	// answer or 404) actually works — assigning a nil *webauthn.Service to
+	// an interface variable would produce a non-nil interface wrapping a nil
+	// pointer, the classic Go footgun.
+	var webauthnSvc authlocal.WebAuthn
 	if cfg.WebAuthn.Enabled {
 		if cfg.WebAuthn.RPID == "" || len(cfg.WebAuthn.RPOrigins) == 0 {
 			return fmt.Errorf("main: webauthn.enabled is true but rp_id/rp_origins are not configured")
@@ -400,6 +402,26 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	}
 	defer func() { _ = keyringStore.Close() }()
 	keyringService := keyring.NewService(keyringStore, keyring.NewCache())
+
+	// The local implementations of internal/auth's interfaces: exactly
+	// today's in-process behaviour (Plan C adds a miranda-auth client).
+	//
+	// Plan C requirement: the remote Authenticator and SessionValidator
+	// must be built from one client sharing one introspection cache, and
+	// Logout must evict the token from it; otherwise a logged-out cookie
+	// keeps validating from a stale cache entry (see internal/auth's
+	// package doc).
+	authDeps := authlocal.Deps{
+		Users:     usersRegistry,
+		Passwords: authlocal.NewPasswords(cfg.Users),
+		Sessions:  sessions,
+		Keyring:   keyringService,
+		WebAuthn:  webauthnSvc,
+		Logger:    logger,
+	}
+	authenticator := authlocal.NewAuthenticator(authDeps)
+	sessionValidator := authlocal.NewSessionValidator(sessions, usersRegistry, keyringService)
+	passkeys := authlocal.NewPasskeys(authDeps)
 
 	tgClient, tgChats, tgSecret, err := setupTelegram(cfg.Telegram, cfg.Storage, logger)
 	if err != nil {
@@ -538,7 +560,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 
 	var webHandler http.Handler
 	if cfg.WebUI.Enabled {
-		wh, err := webui.New(historyStore, memoryStore, orchestrator, webauthnSvc, notifyForWebUI, keyringService, usersRegistry, sessions, cfg.WebUI.DefaultLanguage, cfg.Storage.AvatarsDir, logger)
+		wh, err := webui.New(historyStore, memoryStore, orchestrator, notifyForWebUI, authenticator, sessionValidator, passkeys, usersRegistry, cfg.WebUI.DefaultLanguage, cfg.Storage.AvatarsDir, logger)
 		if err != nil {
 			return err
 		}
