@@ -185,6 +185,7 @@ func healthy(baseURL string, certPEM []byte) bool {
 		return false
 	}
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
+	defer client.CloseIdleConnections() // one client per poll: leave no keep-alive connection behind
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, baseURL+"/healthz", nil)
 	if err != nil {
 		return false

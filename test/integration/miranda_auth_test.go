@@ -48,6 +48,11 @@ const (
 	itOrigin   = "https://" + itRPID
 	itOther    = "https://other.example.com" // in rp_origins, not in the miranda client's allowed_origins
 	itPassword = "Zq7-correct-horse-battery"
+
+	// The login page's alert texts as rendered for the web UI's default
+	// language (en; internal/webui/i18n/locales/en.json).
+	itRateLimitedText = "Too many failed sign-in attempts. Try again in 15 min."
+	itUnavailableText = "The sign-in service is unavailable. Try again later."
 )
 
 var itRP = virtualwebauthn.RelyingParty{ID: itRPID, Name: "Miranda Test", Origin: itOrigin}
@@ -173,6 +178,7 @@ func TestMirandaAuth_PasswordLoginUnlocksTheKeyAndLogoutLocksIt(t *testing.T) {
 
 	require.NotContains(t, s.bin.Logs(), itPassword)
 	require.NotContains(t, s.bin.Logs(), cookie)
+	require.NotContains(t, s.bin.Logs(), s.bin.Token, "the client token never reaches miranda-auth's log")
 }
 
 func TestMirandaAuth_WrongPasswordAndRateLimit(t *testing.T) {
@@ -186,6 +192,9 @@ func TestMirandaAuth_WrongPasswordAndRateLimit(t *testing.T) {
 	require.Equal(t, "/login?error=rate_limited&retry=15", location)
 	location, _ = s.login(t, itPassword)
 	require.Equal(t, "/login?error=rate_limited&retry=15", location, "locked out for the window, the right password included")
+	status, body, _ := s.do(t, http.MethodGet, location, "", "", nil)
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, body, "<span>"+itRateLimitedText+"</span>", "the page renders the minutes from Retry-After")
 }
 
 // KeyProvider.Get escapes the username into one path segment: the real
@@ -334,6 +343,9 @@ func TestMirandaAuth_PasskeyLoginFromAnotherOriginIs403(t *testing.T) {
 	status, out, set := s.do(t, http.MethodPost, "/api/webauthn/login/finish", "", "application/json",
 		pk.assertion(t, other, body, nil, "ceremonyId", begin.CeremonyID))
 	require.Equal(t, http.StatusForbidden, status, out)
+	// The web UI relays miranda-auth's ORIGIN_NOT_ALLOWED message, not the
+	// code itself (passkey login failures are one generic text in login.js).
+	require.Equal(t, "login failed: this passkey ceremony ran on an origin this client may not use\n", out)
 	require.Empty(t, set)
 }
 
@@ -379,8 +391,11 @@ func TestMirandaAuth_Outage(t *testing.T) {
 	status, body, set := s.do(t, http.MethodGet, "/api/session", uncached+"-x", "", nil)
 	require.Equal(t, http.StatusBadGateway, status, body)
 	require.Empty(t, set, "the cookie is kept")
-	status, _, _ = s.do(t, http.MethodGet, "/login", uncached+"-x", "", nil)
+	status, body, _ = s.do(t, http.MethodGet, "/login", uncached+"-x", "", nil)
 	require.Equal(t, http.StatusBadGateway, status, "the login page shows the unavailable banner")
+	require.Contains(t, body, "<span>"+itUnavailableText+"</span>")
+	require.NotContains(t, body, `id="password-divider"`, "no passkey button while miranda-auth can't answer")
+	require.Contains(t, body, `name="password"`, "the form is still there")
 
 	location, _ := s.login(t, itPassword)
 	require.Equal(t, "/login?error=unavailable", location)
