@@ -14,15 +14,16 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/archer-developer/miranda/internal/auth"
 )
 
 const tokenBytes = 32
 
-// CookieName is the cookie both internal/webui (which sets it on login) and
-// internal/httpapi (which reads it to authenticate browser-originated
-// POST /api/v1/input and /ws/logs requests) use, so there's one name to
-// keep in sync rather than two packages agreeing on a string by convention.
-const CookieName = "miranda_session"
+// CookieName is an alias of auth.CookieName, kept so existing tests that
+// spell session.CookieName still compile. Production code uses
+// auth.CookieName.
+const CookieName = auth.CookieName
 
 // Store maps session tokens to the username that created them, expiring
 // them after TTL.
@@ -65,22 +66,29 @@ func (s *Store) Create(username string) (string, error) {
 // Validate returns the username associated with token, if it exists and
 // hasn't expired. An expired session is evicted on lookup.
 func (s *Store) Validate(token string) (string, bool) {
+	username, _, ok := s.Lookup(token)
+	return username, ok
+}
+
+// Lookup is Validate plus the session's expiry time, for callers that
+// report it (internal/authlocal's SessionValidator).
+func (s *Store) Lookup(token string) (username string, expiresAt time.Time, ok bool) {
 	if token == "" {
-		return "", false
+		return "", time.Time{}, false
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	e, ok := s.sessions[token]
-	if !ok {
-		return "", false
+	e, found := s.sessions[token]
+	if !found {
+		return "", time.Time{}, false
 	}
 	if time.Now().After(e.expiresAt) {
 		delete(s.sessions, token)
-		return "", false
+		return "", time.Time{}, false
 	}
-	return e.username, true
+	return e.username, e.expiresAt, true
 }
 
 // Destroy invalidates token (logout).
