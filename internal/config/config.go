@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 
@@ -34,7 +35,41 @@ type Config struct {
 	OAuth      OAuthConfig      `yaml:"oauth"`
 	Backup     BackupConfig     `yaml:"backup"`
 	Redact     RedactConfig     `yaml:"redact"`
+	Auth       AuthConfig       `yaml:"auth"`
 	Users      []UserConfig     `yaml:"users"`
+}
+
+// Auth modes (AuthConfig.Mode).
+const (
+	// AuthModeLocal verifies logins in-process: password_hash from
+	// users.yaml, Miranda's own session store, keyring and passkeys
+	// (internal/authlocal).
+	AuthModeLocal = "local"
+	// AuthModeRemote delegates them to miranda-auth over HTTPS
+	// (internal/authclient).
+	AuthModeRemote = "remote"
+)
+
+// AuthConfig selects who verifies logins, validates sessions, manages
+// passkeys and releases encryption keys (docs: the miranda-auth extraction
+// plan, Phase 3). Only Mode matters in local mode.
+type AuthConfig struct {
+	// Mode is "local" (default) or "remote".
+	Mode string `yaml:"mode"`
+	// URL is miranda-auth's base URL, e.g. "https://127.0.0.1:8795".
+	// Must be https: passwords, PRF outputs and master keys cross it.
+	URL string `yaml:"url"`
+	// TokenEnv names the environment variable holding Miranda's client
+	// token for miranda-auth — never the token itself.
+	TokenEnv string `yaml:"token_env"`
+	// CACert is the PEM file miranda-auth's certificate is verified
+	// against: its self-signed data/tls/cert.pem, copied to Miranda's host
+	// directory. The certificate must name the host in URL.
+	CACert string `yaml:"ca_cert"`
+	// CertSHA256 optionally pins miranda-auth's certificate by the SHA-256
+	// of its DER bytes, as hex (colons allowed): `openssl x509 -in
+	// cert.pem -outform DER | sha256sum`. Checked in addition to CACert.
+	CertSHA256 string `yaml:"cert_sha256"`
 }
 
 // UserConfig is one login account for the web UI, and doubles as the
@@ -1319,6 +1354,10 @@ func Default() Config {
 			},
 			ExtraPatterns: nil,
 		},
+		Auth: AuthConfig{
+			Mode:     AuthModeLocal,
+			TokenEnv: "MIRANDA_AUTH_CLIENT_TOKEN",
+		},
 		// No default Users: web UI login is mandatory and fails closed until
 		// config.yaml lists at least one account (see internal/users).
 		Users: nil,
@@ -1429,7 +1468,33 @@ func Load(paths ...string) (Config, error) {
 	if err := validateOrchestrator(cfg.Agent); err != nil {
 		return cfg, err
 	}
+	if err := validateAuth(cfg.Auth); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
+}
+
+// validateAuth rejects an unknown auth.mode and an incomplete remote
+// config at startup, instead of failing every login later.
+func validateAuth(a AuthConfig) error {
+	switch a.Mode {
+	case AuthModeLocal:
+		return nil
+	case AuthModeRemote:
+	default:
+		return fmt.Errorf("config: auth.mode %q is not one of %q, %q", a.Mode, AuthModeLocal, AuthModeRemote)
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("config: auth.mode remote needs auth.url as https://host:port, got %q", a.URL)
+	}
+	if a.TokenEnv == "" {
+		return fmt.Errorf("config: auth.mode remote needs auth.token_env")
+	}
+	if a.CACert == "" {
+		return fmt.Errorf("config: auth.mode remote needs auth.ca_cert (miranda-auth's data/tls/cert.pem)")
+	}
+	return nil
 }
 
 // validateOrchestrator rejects an unknown agent.orchestrator value — a typo

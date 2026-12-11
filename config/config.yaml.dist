@@ -696,6 +696,25 @@ redact:
   extra_patterns: []
   # - 'ACME-(\d{6})'
 
+# Who verifies logins, validates sessions, manages passkeys and releases
+# encryption keys.
+#   local  — in-process: users[].password_hash below, Miranda's own session
+#            store, data/keyring.db and data/webauthn.db (the default).
+#   remote — miranda-auth over HTTPS (a separate service on the same host).
+#            users[].password_hash and the webauthn section are then unused:
+#            the hashes, passkeys and keys live in miranda-auth.
+auth:
+  mode: local
+  # remote only:
+  url: "https://127.0.0.1:8795"         # miranda-auth's http_addr, https only
+  token_env: MIRANDA_AUTH_CLIENT_TOKEN  # env var holding Miranda's client token
+  # miranda-auth's self-signed data/tls/cert.pem, copied here. Its SANs must
+  # include the host in url (127.0.0.1 and localhost by default).
+  ca_cert: "data/tls/miranda-auth-cert.pem"
+  # Optional second pin: SHA-256 of the certificate's DER bytes, hex
+  # (`openssl x509 -in cert.pem -outform DER | sha256sum`). Empty = off.
+  cert_sha256: ""
+
 # Web UI login is mandatory — with no users listed here, the dashboard is
 # unreachable (fails closed by design, not a bug). Generate a password hash
 # with `go run ./cmd/hashpw <password>`; plaintext passwords are never
