@@ -8,6 +8,7 @@ package webui
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -89,6 +90,35 @@ func TestRelay_PasswordLogin(t *testing.T) {
 	})
 	rec = postLoginForm(r.h, "alex", "wrong")
 	require.Equal(t, "/login?error=rate_limited&retry=14", rec.Header().Get("Location"))
+}
+
+// An oversized username, password or form is a wrong-password answer
+// decided in Miranda: miranda-auth would refuse the body (400 BAD_REQUEST
+// over its 64 KB limit, which reads as misconfiguration, i.e. an outage),
+// and no failure must count against the user's rate limit. A login just
+// under the limits still reaches the service.
+func TestRelay_PasswordLogin_OversizedNeverReachesTheService(t *testing.T) {
+	r := newRelayStack(t)
+	cases := map[string]url.Values{
+		"username over 256 bytes":  {"username": {strings.Repeat("a", maxLoginUsernameBytes+1)}, "password": {"pw"}},
+		"password over 4096 bytes": {"username": {"alex"}, "password": {strings.Repeat("p", maxLoginPasswordBytes+1)}},
+		// Both fields within their caps; the body is not.
+		"form over 16 KB": {"username": {"alex"}, "password": {"pw"}, "padding": {strings.Repeat("x", maxLoginFormBytes)}},
+	}
+	for name, form := range cases {
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := r.serve(req)
+		require.Equal(t, http.StatusSeeOther, rec.Code, name)
+		require.Equal(t, "/login?error=1", rec.Header().Get("Location"), name)
+	}
+	require.Zero(t, r.auth.Calls(http.MethodPost, "/v1/login/password"), "no oversized login reaches miranda-auth")
+
+	rec := postLoginForm(r.h, strings.Repeat("a", maxLoginUsernameBytes), strings.Repeat("p", maxLoginPasswordBytes))
+	require.Equal(t, "/login?error=1", rec.Header().Get("Location"), "an unknown user, answered by the service")
+	require.Equal(t, 1, r.auth.Calls(http.MethodPost, "/v1/login/password"), "at the limits the login is sent")
+	rec = postLoginForm(r.h, "alex", "pw")
+	require.Equal(t, "/", rec.Header().Get("Location"), "a normal login is unaffected")
 }
 
 func TestRelay_PasskeyLogin(t *testing.T) {

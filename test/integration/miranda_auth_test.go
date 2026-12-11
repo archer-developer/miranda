@@ -10,8 +10,11 @@ package integration
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +22,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/coder/websocket"
@@ -60,6 +64,7 @@ var itRP = virtualwebauthn.RelyingParty{ID: itRPID, Name: "Miranda Test", Origin
 // authStack is Miranda (web UI + httpapi + agent loop) on a real
 // miranda-auth.
 type authStack struct {
+	logs     *lockedBuffer // Miranda's own log (web UI, httpapi, authclient)
 	bin      *authtest.Binary
 	client   *authclient.Client
 	server   *httptest.Server
@@ -76,7 +81,9 @@ func newAuthStack(t *testing.T, cfg authtest.BinaryConfig, responses ...llmtest.
 		cfg.RPID, cfg.RPOrigins, cfg.AllowedOrigins = itRPID, []string{itOrigin, itOther}, []string{itOrigin}
 	}
 	bin := authtest.StartBinary(t, cfg)
-	client, err := authclient.New(authclient.Options{URL: bin.URL, Token: bin.Token, CACertPEM: bin.CertPEM})
+	logs := &lockedBuffer{}
+	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	client, err := authclient.New(authclient.Options{URL: bin.URL, Token: bin.Token, CACertPEM: bin.CertPEM, Logger: logger})
 	require.NoError(t, err)
 
 	historyStore, err := history.Open(filepath.Join(t.TempDir(), "miranda.db"))
@@ -100,12 +107,39 @@ func newAuthStack(t *testing.T, cfg authtest.BinaryConfig, responses ...llmtest.
 	orchestrator.SetKeyProvider(client)
 	orchestrator.SetMCPServerExtensions(map[string]agentloop.MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
-	logger := slog.New(slog.DiscardHandler)
 	web, err := webui.New(historyStore, memoryStore, orchestrator, nil, client, client, client, registry, "en", "", logger)
 	require.NoError(t, err)
 	ts := httptest.NewServer(httpapi.NewServer(orchestrator, eventHub, "bearer-for-scripts", web, logger, registry, client))
 	t.Cleanup(ts.Close)
-	return &authStack{bin: bin, client: client, server: ts, provider: provider, diary: diary}
+	return &authStack{logs: logs, bin: bin, client: client, server: ts, provider: provider, diary: diary}
+}
+
+// lockedBuffer is a bytes.Buffer safe for the server's goroutines.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// requireNoSecrets checks that neither Miranda's log nor miranda-auth's
+// holds any of secrets (passwords, session tokens, the client token).
+func (s *authStack) requireNoSecrets(t *testing.T, secrets ...string) {
+	t.Helper()
+	for _, secret := range append(secrets, s.bin.Token) {
+		require.NotContains(t, s.logs.String(), secret, "Miranda's log")
+		require.NotContains(t, s.bin.Logs(), secret, "miranda-auth's log")
+	}
 }
 
 // do sends one request with the session cookie (none when empty) and
@@ -176,9 +210,17 @@ func TestMirandaAuth_PasswordLoginUnlocksTheKeyAndLogoutLocksIt(t *testing.T) {
 	status, _, _ = s.do(t, http.MethodGet, "/api/session", cookie, "", nil)
 	require.Equal(t, http.StatusUnauthorized, status, "logged out at once, not after the cache TTL")
 
-	require.NotContains(t, s.bin.Logs(), itPassword)
-	require.NotContains(t, s.bin.Logs(), cookie)
-	require.NotContains(t, s.bin.Logs(), s.bin.Token, "the client token never reaches miranda-auth's log")
+	// Make Miranda log the failures that carry an error (a successful login
+	// and logout log nothing): a session check and a password login while
+	// miranda-auth is down. Neither line may hold the password or a token.
+	s.bin.Stop()
+	status, _, _ = s.do(t, http.MethodGet, "/api/session", cookie, "", nil)
+	require.Equal(t, http.StatusBadGateway, status)
+	location, _ = s.login(t, itPassword)
+	require.Equal(t, "/login?error=unavailable", location)
+	require.Contains(t, s.logs.String(), "auth: session check failed", "the grep below has lines to search")
+	require.Contains(t, s.logs.String(), "auth: password login failed")
+	s.requireNoSecrets(t, itPassword, cookie)
 }
 
 func TestMirandaAuth_WrongPasswordAndRateLimit(t *testing.T) {
@@ -213,6 +255,36 @@ func TestMirandaAuth_KeyLookupEscapesTheUsername(t *testing.T) {
 	_, err = s.client.Get(t.Context(), "")
 	require.ErrorIs(t, err, auth.ErrKeyLocked, "no request is made for an empty username")
 	require.NotErrorIs(t, err, auth.ErrUnavailable)
+}
+
+// auth.cert_sha256 pins the certificate miranda-auth generated: the right
+// fingerprint works; a wrong one fails the TLS handshake (ErrUnavailable)
+// before any request reaches the service.
+func TestMirandaAuth_CertificatePin(t *testing.T) {
+	s := newAuthStack(t, authtest.BinaryConfig{})
+	block, _ := pem.Decode(s.bin.CertPEM)
+	require.NotNil(t, block)
+	sum := sha256.Sum256(block.Bytes)
+	pin := hex.EncodeToString(sum[:])
+
+	pinned, err := authclient.New(authclient.Options{URL: s.bin.URL, Token: s.bin.Token, CACertPEM: s.bin.CertPEM, CertSHA256: pin})
+	require.NoError(t, err)
+	_, err = pinned.Info(t.Context())
+	require.NoError(t, err)
+	sess, err := pinned.LoginPassword(t.Context(), "alex", itPassword)
+	require.NoError(t, err)
+	require.Equal(t, "alex", sess.User.Username)
+
+	wrong := pin[:len(pin)-1] + map[bool]string{true: "0", false: "1"}[pin[len(pin)-1] != '0']
+	mispinned, err := authclient.New(authclient.Options{URL: s.bin.URL, Token: s.bin.Token, CACertPEM: s.bin.CertPEM, CertSHA256: wrong})
+	require.NoError(t, err)
+	before := strings.Count(s.bin.Logs(), "msg=request")
+	_, err = mispinned.Info(t.Context())
+	require.ErrorIs(t, err, auth.ErrUnavailable)
+	_, err = mispinned.LoginPassword(t.Context(), "alex", itPassword)
+	require.ErrorIs(t, err, auth.ErrUnavailable)
+	require.NotErrorIs(t, err, auth.ErrInvalidCredentials)
+	require.Equal(t, before, strings.Count(s.bin.Logs(), "msg=request"), "no request got past the handshake")
 }
 
 func TestMirandaAuth_UsersListsTheConfiguredUsers(t *testing.T) {
@@ -408,4 +480,7 @@ func TestMirandaAuth_Outage(t *testing.T) {
 	require.Empty(t, s.diary.CallsSnapshot(), "never dispatched without the key")
 	last := s.provider.Requests[len(s.provider.Requests)-1].Messages
 	require.Equal(t, "error: сервис авторизации недоступен", last[len(last)-1].Content)
+
+	require.Contains(t, s.logs.String(), "auth: session check failed", "the outage reached Miranda's log")
+	s.requireNoSecrets(t, itPassword, cached, uncached)
 }

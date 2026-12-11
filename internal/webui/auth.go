@@ -207,20 +207,40 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	_ = h.loginTmpl.Execute(w, data)
 }
 
+// Caps on the password form, checked before the auth backend is called:
+// generous for any real username or password, and well under miranda-auth's
+// 64 KB body limit, so an oversized submit is a wrong-password answer
+// decided here instead of a 400 that reads as an outage, and it counts no
+// failure against anyone's rate limit.
+const (
+	maxLoginFormBytes     = 16 << 10
+	maxLoginUsernameBytes = 256
+	maxLoginPasswordBytes = 4096
+)
+
 // handleLoginSubmit logs in with the password form. The Authenticator
 // verifies the password, unlocks the user's key best-effort (a keyring
 // failure never fails a login) and creates the session. A failure redirects
 // back to the login page: only ErrInvalidCredentials (and an unparseable
-// form) with ?error=1, the wrong-password message; a RATE_LIMITED refusal
-// with ?error=rate_limited&retry=N (minutes); every other failure with
-// ?error=unavailable ("auth service unavailable").
+// or oversized form, which never reaches the backend) with ?error=1, the
+// wrong-password message; a RATE_LIMITED refusal with
+// ?error=rate_limited&retry=N (minutes); every other failure with
+// ?error=unavailable ("auth service unavailable"), ErrInternal from the
+// backend included (the local implementation returns it only if
+// crypto/rand fails, which in practice it doesn't).
 func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxLoginFormBytes)
 	if err := r.ParseForm(); err != nil {
 		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
 		return
 	}
+	username, password := r.FormValue("username"), r.FormValue("password")
+	if len(username) > maxLoginUsernameBytes || len(password) > maxLoginPasswordBytes {
+		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
+		return
+	}
 
-	sess, err := h.authn.LoginPassword(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	sess, err := h.authn.LoginPassword(r.Context(), username, password)
 	limited, isLimited := errors.AsType[*auth.RateLimitedError](err)
 	switch {
 	case err == nil:
