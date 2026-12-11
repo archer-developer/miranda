@@ -117,7 +117,9 @@ func TestSessionCheckFailure_Is502NeverALogout(t *testing.T) {
 		require.Empty(t, api.Header().Values("Set-Cookie"))
 
 		login := serveStub(h, stubRequest(http.MethodGet, "/login"))
-		require.Equal(t, http.StatusOK, login.Code, "the login page still renders")
+		require.Equal(t, http.StatusBadGateway, login.Code, "the login page renders, as a 502 (Plan C)")
+		require.Contains(t, login.Body.String(), bannerUnavailable)
+		require.Empty(t, login.Header().Values("Set-Cookie"))
 	}
 }
 

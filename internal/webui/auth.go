@@ -21,7 +21,7 @@ func (h *Handler) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, err := h.authenticatedUser(r)
 		if err != nil {
-			if sessionCheckFailed(w, err) {
+			if h.sessionCheckFailed(w, err) {
 				return
 			}
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -38,7 +38,7 @@ func (h *Handler) requireAuthAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, err := h.authenticatedUser(r)
 		if err != nil {
-			if sessionCheckFailed(w, err) {
+			if h.sessionCheckFailed(w, err) {
 				return
 			}
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -57,11 +57,13 @@ const errAuthUnavailableText = "auth service unavailable"
 // ErrRateLimited or any other error means the session's state is unknown
 // (extraction plan §4.4). Never a 401 or a redirect, which auth-fetch.js
 // treats as "logged out", so an outage doesn't throw every user back to the
-// login page. The local implementation only ever returns ErrInvalidSession.
-func sessionCheckFailed(w http.ResponseWriter, err error) bool {
+// login page. It logs the error (never the token: no auth error carries
+// it). The local implementation only ever returns ErrInvalidSession.
+func (h *Handler) sessionCheckFailed(w http.ResponseWriter, err error) bool {
 	if errors.Is(err, auth.ErrInvalidSession) {
 		return false
 	}
+	h.logger.Warn("auth: session check failed", "error", err)
 	http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
 	return true
 }
@@ -150,27 +152,41 @@ func currentUser(r *http.Request) *users.User {
 	return &u
 }
 
+// handleLoginPage renders the login form. While the auth backend can't
+// answer — the cookie's session check failed with anything but
+// ErrInvalidSession, or Info failed — it still renders the form, but with
+// status 502, the "auth service unavailable" banner (never the
+// wrong-password or expired one) and no passkey button: the user sees why
+// nothing works instead of a bare error page, and a cookie whose state is
+// unknown is kept (§4.4), so the session resumes once the service is back.
 func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.authenticatedUser(r); err == nil {
+	_, err := h.authenticatedUser(r)
+	if err == nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
+	}
+	outage := false
+	if !errors.Is(err, auth.ErrInvalidSession) {
+		h.logger.Warn("auth: session check failed", "error", err)
+		outage = true
 	}
 	passkeys, err := h.passkeysEnabled(r.Context())
 	if err != nil {
 		h.logger.Warn("auth: info failed", "error", err)
-		http.Error(w, errAuthUnavailableText, http.StatusBadGateway)
-		return
+		outage = true
 	}
+	passkeys = passkeys && !outage
 
 	lang := h.resolveLanguage(r, nil)
 	strings := localizedStrings(lang)
+	query := r.URL.Query()
 	data := loginPageData{
 		Lang:            lang,
 		Strings:         strings,
 		StringsJSON:     stringsJSON(strings),
-		Error:           r.URL.Query().Get("error") == "1",
-		Unavailable:     r.URL.Query().Get("error") == "unavailable",
-		Expired:         r.URL.Query().Get("expired") == "1",
+		Error:           !outage && query.Get("error") == "1",
+		Unavailable:     outage || query.Get("error") == "unavailable",
+		Expired:         !outage && query.Get("expired") == "1",
 		Languages:       languageOptions(lang),
 		WebAuthnEnabled: passkeys,
 		AssetVersion:    h.assetVersion,
@@ -181,6 +197,9 @@ func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	// never be served stale from cache either.
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if outage {
+		w.WriteHeader(http.StatusBadGateway)
+	}
 	_ = h.loginTmpl.Execute(w, data)
 }
 
