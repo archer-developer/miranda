@@ -134,7 +134,7 @@ func (m *Manager) ServerAndTool(prefixedName string) (server, tool string, ok bo
 
 ### 2.4 Инъекция аргумента
 
-По образцу блока `if o.keyring != nil { ... }` (строки 1032-1057), добавить рядом (или сразу после) аналогичный блок, используя `ServerAndTool` из §2.3 вместо `ServerForTool` + ручного `TrimPrefix`:
+По образцу блока инъекции ключа шифрования `if o.keys != nil { ... }` в `internal/agent_loop/mcp_dispatch.go` (`executeMCPTool`), добавить рядом (или сразу после) аналогичный блок, используя `ServerAndTool` из §2.3 вместо `ServerForTool` + ручного `TrimPrefix`:
 
 ```go
 if server, tool, ok := o.tools.ServerAndTool(tc.Name); ok {

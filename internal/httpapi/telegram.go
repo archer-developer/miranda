@@ -16,7 +16,7 @@ import (
 // Telegram Bot API webhook calls. Pass it to Server.SetTelegramWebhook once
 // built (see cmd/miranda) — leaving it unset (nil, the default) means the
 // route is never registered, the same nil-disables-the-feature convention
-// webui.New uses for its WebAuthnService parameter.
+// webui.New uses for its Notify parameter.
 type TelegramWebhook struct {
 	// Path is where Telegram POSTs updates, e.g. "/telegram/webhook" (see
 	// config.TelegramConfig.WebhookPath).

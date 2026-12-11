@@ -71,8 +71,7 @@ two tools' zones of responsibility don't overlap.
 
 `internal/webui`'s `Notify` interface (`webui.go`) is the subset of
 `*notify.Service` the dashboard needs — a nil `Notify` disables every
-`/api/notifications*`/`/api/push/*` route (mirrors `WebAuthnService`'s
-nil-disables convention). Watch the classic Go footgun here:
+`/api/notifications*`/`/api/push/*` route. Watch the classic Go footgun here:
 `cmd/miranda`'s `notifyForWebUI` must stay a true nil interface, not a
 nil `*notify.Service` wrapped in one — see that variable's doc comment in
 `main.go`, same reasoning `webauthnSvc`'s already documents.

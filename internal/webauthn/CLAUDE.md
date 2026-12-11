@@ -13,7 +13,9 @@ default, requires `rp_id` and `rp_origins`).
 - `CeremonyStore` — holds transient challenge state between a ceremony's
   begin/finish calls.
 
-`internal/webui` only talks to `Service`: registration from the profile
+Only `internal/authlocal` calls `Service`, behind `internal/auth`'s
+`Authenticator` and `PasskeyService`, which `internal/webui` uses:
+registration from the profile
 screen (`POST /api/webauthn/register/{begin,finish}`), and login from
 `/login`'s biometric button. Login is *discoverable/usernameless*
 (`BeginDiscoverableLogin`/`FinishDiscoverableLogin`): the browser's

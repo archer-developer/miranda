@@ -168,8 +168,8 @@ func newTestHandlerWithWebAuthnAndKeyring(t *testing.T, fake *fakeWebAuthnServic
 	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, d, ""), d.Sessions
 }
 
-func TestWebAuthnRoutes_NotRegisteredWhenServiceIsNil(t *testing.T) {
-	h, _ := newTestHandler(t, &fakeHistory{}) // nil WebAuthnService
+func TestWebAuthnRoutes_404WhenPasskeysDisabled(t *testing.T) {
+	h, _ := newTestHandler(t, &fakeHistory{}) // routes are registered and answer 404 WEBAUTHN_DISABLED while passkeys are off
 
 	req := httptest.NewRequest(http.MethodPost, "/api/webauthn/login/begin", nil)
 	rec := httptest.NewRecorder()

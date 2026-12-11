@@ -12,7 +12,7 @@ One random 32-byte master key per user, wrapped independently under:
 - A password-derived Argon2id key as a fallback.
 
 The Argon2id key is deliberately **not** the same bcrypt hash
-`users.Registry.Authenticate` checks logins against — an attacker with
+`internal/authlocal.Passwords` checks logins against — an attacker with
 disk access must not be able to use the persisted login hash to also
 unlock encrypted data.
 

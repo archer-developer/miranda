@@ -52,7 +52,7 @@ wrapped_password = AES-256-GCM(Argon2id(password, salt), K)
 - **Fallback unlock**: a KDF (Argon2id) over the user's plaintext password,
   which is only ever available transiently during a login POST and is never
   persisted, in any form, anywhere. Critically, this **must never reuse**
-  `users.User.PasswordHash` (the bcrypt hash `internal/users.Registry.Authenticate`
+  `config.UserConfig.PasswordHash` (the bcrypt hash `internal/authlocal.Passwords.Verify`
   checks logins against, persisted in config) — if an attacker with disk
   access could use that persisted hash to also unlock encrypted data, the
   whole point of a second factor would be defeated. The Argon2id derivation
@@ -180,7 +180,8 @@ long as a user is logged in — anywhere, since the same K then becomes
 usable by HA voice/Telegram/scheduled-task turns for that same username,
 not just requests that happen to arrive through the web UI — is an
 accepted risk. Only two things ever clear an entry: explicit logout
-(`Service.Lock`, called from `../../internal/webui/auth.go`'s `handleLogout`) or a
+(`Service.Lock`, called from `../../internal/authlocal/authenticator.go`'s `Logout`,
+which `../../internal/webui/auth.go`'s `handleLogout` calls) or a
 process restart. There is deliberately no auto-lock sweep/ticker.
 
 ## WebAuthn PRF plumbing (`../../internal/webauthn`)
@@ -246,11 +247,10 @@ This is designed to **fail soft**: a probe failure (no PRF support, or the
 ceremony errors) must never be treated as the passkey registration itself
 having failed — that already succeeded before the probe ever runs. The
 routes themselves are only registered when `webauthn.enabled` is true
-(`../../internal/webui/webui.go`'s `New` — the keyring service it's handed is
-never nil outside of tests, so in practice this is the only gate that
-matters); if a caller ever does pass a nil `KeyringService`,
-`registerPasskey()`'s probe call just gets a 404 and returns `false`, same
-as any other soft failure.
+(`../../internal/webui/webui.go`'s `New`, from `auth.Info`; the local
+implementation always has a keyring). A probe that fails for any reason
+just makes `registerPasskey()`'s probe call return `false`, same as any
+other soft failure.
 
 ## MCP whitelist + HTTPS gating (`../../internal/mcp`, `../../internal/config`)
 
@@ -302,20 +302,28 @@ dispatch time.
 
 ## Injection at dispatch time (`../../internal/httpapi/agent_loop.go`)
 
-`Orchestrator.SetKeyring(*keyring.Service)` and
+`Orchestrator.SetKeyProvider(auth.KeyProvider)` (cmd/miranda passes
+`authlocal.NewKeyProvider(*keyring.Service)`) and
 `Orchestrator.SetEncryptionKeyAllowedServers(map[string]string)` wire the
 feature in, mirroring `SetTelegram`/`SetSchedule`'s post-construction,
 config-gated style. Inside `executeTool`, immediately before the MCP call:
 
 ```go
 callArgs := tc.Arguments
-if o.keyring != nil {
+if o.keys != nil {
     var key []byte
     argName := defaultEncryptionKeyArgName
     if server, ok := o.tools.ServerForTool(tc.Name); ok {
         if a, permitted := o.encryptionKeyAllowed[server]; permitted {
             argName = a
-            key, _ = o.keyring.Get(userID) // nil if not currently unlocked
+            k, err := o.keys.Get(ctx, userID)
+            switch {
+            case err == nil:
+                key = k
+            case errors.Is(err, auth.ErrKeyLocked): // proceed without a key
+            default:
+                return "error: сервис авторизации недоступен" // never dispatch without it
+            }
         }
     }
     callArgs, _ = setEncryptionKeyArg(tc.Arguments, argName, key) // nil key strips instead of sets
