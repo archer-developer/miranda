@@ -246,9 +246,11 @@ ceremony scoped to just the new credential:
 This is designed to **fail soft**: a probe failure (no PRF support, or the
 ceremony errors) must never be treated as the passkey registration itself
 having failed — that already succeeded before the probe ever runs. The
-routes themselves are only registered when `webauthn.enabled` is true
-(`../../internal/webui/webui.go`'s `New`, from `auth.Info`; the local
-implementation always has a keyring). A probe that fails for any reason
+routes themselves are always registered (all eight `/api/webauthn/*`
+routes, in `../../internal/webui/webui.go`); each request checks
+`auth.Info`'s `WebAuthnEnabled` (the local implementation always has a
+keyring). While passkeys are off they answer `404 WEBAUTHN_DISABLED`, and
+`502` if `Info` itself fails. A probe that fails for any reason
 just makes `registerPasskey()`'s probe call return `false`, same as any
 other soft failure.
 

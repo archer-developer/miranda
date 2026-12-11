@@ -420,7 +420,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 		Logger:    logger,
 	}
 	authenticator := authlocal.NewAuthenticator(authDeps)
-	sessionValidator := authlocal.NewSessionValidator(sessions, usersRegistry, keyringService)
+	sessionValidator := authlocal.NewSessionValidator(authDeps.Sessions, authDeps.Users, authDeps.Keyring)
 	passkeys := authlocal.NewPasskeys(authDeps)
 
 	tgClient, tgChats, tgSecret, err := setupTelegram(cfg.Telegram, cfg.Storage, logger)
