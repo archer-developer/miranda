@@ -182,10 +182,11 @@ func warnUnusedPasswordHashes(cfg config.Config, logger *slog.Logger) {
 
 // warnMissingAuthDatabases logs, in remote mode, each of
 // storage.keyring_sqlite_path and storage.webauthn_sqlite_path that is set
-// but names no file. In remote mode they point at miranda-auth's
-// databases only so that Miranda's backup snapshots them (decision D8),
-// and the backup skips a missing file without a word: a typo in the path
-// would quietly stop backing up the keyring. Never fatal.
+// but names no file or one Miranda cannot stat. In remote mode they point
+// at miranda-auth's databases only so that Miranda's backup snapshots them
+// (decision D8), and the backup skips a source it cannot stat without a
+// word: a typo in the path, or a data directory Miranda's user may not
+// read, would quietly stop backing up the keyring. Never fatal.
 func warnMissingAuthDatabases(cfg config.Config, logger *slog.Logger) {
 	if cfg.Auth.Mode != config.AuthModeRemote {
 		return
@@ -197,9 +198,15 @@ func warnMissingAuthDatabases(cfg config.Config, logger *slog.Logger) {
 		if db.path == "" {
 			continue
 		}
-		if _, err := os.Stat(db.path); errors.Is(err, fs.ErrNotExist) {
+		_, err := os.Stat(db.path)
+		switch {
+		case err == nil:
+		case errors.Is(err, fs.ErrNotExist):
 			logger.Warn("auth: the database file this setting names does not exist, so the backup skips it; point it at miranda-auth's file",
 				"setting", db.setting, "path", db.path)
+		default:
+			logger.Warn("auth: the database file this setting names cannot be read, so the backup skips it; let Miranda's user read miranda-auth's file",
+				"setting", db.setting, "path", db.path, "error", err)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -86,6 +87,12 @@ func TestBuildAuth_LocalModeIsAuthlocal(t *testing.T) {
 	require.True(t, ok)
 	_, ok = backend.keys.(*authlocal.KeyProvider)
 	require.True(t, ok)
+
+	// Passkeys are off by default: the WebAuthn dependency must be a true
+	// nil interface, not a nil *webauthn.Service, or Info reports them on.
+	info, err := backend.authn.Info(context.Background())
+	require.NoError(t, err)
+	require.False(t, info.WebAuthnEnabled)
 }
 
 func TestCheckAuthUsers_WarnsForUsersTheServiceLacks(t *testing.T) {
@@ -143,10 +150,37 @@ func TestWarnMissingAuthDatabases(t *testing.T) {
 	warnMissingAuthDatabases(cfg, logger)
 	require.Contains(t, logs.String(), "level=WARN")
 	require.Contains(t, logs.String(), "setting=storage.webauthn_sqlite_path")
+	require.Contains(t, logs.String(), "does not exist")
 	require.NotContains(t, logs.String(), "storage.keyring_sqlite_path", "that file exists")
 
 	logs.Reset()
 	cfg.Storage.WebAuthnSQLitePath = ""
 	warnMissingAuthDatabases(cfg, logger)
 	require.Empty(t, logs.String(), "an unset path is not checked")
+}
+
+// The backup skips a source it can't stat for any reason, so a file in a
+// directory Miranda's user may not search is warned about too.
+func TestWarnMissingAuthDatabases_UnreadableIsAWarn(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory the test user cannot search (not root, not windows)")
+	}
+	locked := filepath.Join(t.TempDir(), "locked")
+	require.NoError(t, os.Mkdir(locked, 0o700))
+	keyring := filepath.Join(locked, "keyring.db")
+	require.NoError(t, os.WriteFile(keyring, nil, 0o600))
+	require.NoError(t, os.Chmod(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+
+	cfg := config.Default()
+	cfg.Auth.Mode = config.AuthModeRemote
+	cfg.Storage.KeyringSQLitePath = keyring
+	cfg.Storage.WebAuthnSQLitePath = ""
+
+	logger, logs := bufferLogger()
+	warnMissingAuthDatabases(cfg, logger)
+	require.Contains(t, logs.String(), "level=WARN")
+	require.Contains(t, logs.String(), "setting=storage.keyring_sqlite_path")
+	require.Contains(t, logs.String(), "cannot be read")
+	require.NotContains(t, logs.String(), "does not exist")
 }
