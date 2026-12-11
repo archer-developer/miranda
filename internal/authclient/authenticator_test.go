@@ -165,7 +165,7 @@ func TestLogout_EvictsBeforeTheCall(t *testing.T) {
 	s, c := fake(t)
 	sess, err := c.LoginPassword(context.Background(), "alex", "pw")
 	require.NoError(t, err)
-	p := pause(c, "/v1/logout", true)
+	p := pause(t, c, "/v1/logout", true)
 
 	loggedOut := make(chan error, 1)
 	go func() { loggedOut <- c.Logout(context.Background(), sess.Token) }()
@@ -173,12 +173,12 @@ func TestLogout_EvictsBeforeTheCall(t *testing.T) {
 	_, err = c.Validate(context.Background(), sess.Token)
 	require.NoError(t, err, "still active at miranda-auth")
 	require.Equal(t, 1, s.Calls(http.MethodPost, "/v1/sessions/introspect"), "re-checked, not served from the cache the login primed")
-	close(p.release)
+	p.unblock()
 	require.NoError(t, <-loggedOut)
 }
 
 // pausing wraps the client's transport and holds the first request to
-// path until release is closed: before it is sent (before) or after it
+// path until unblock is called: before it is sent (before) or after it
 // was answered, before the caller sees the answer. arrived is closed when
 // that request is held; later requests pass straight through.
 type pausing struct {
@@ -188,6 +188,7 @@ type pausing struct {
 	arrived chan struct{}
 	release chan struct{}
 	once    sync.Once
+	unblock func() // closes release; safe to call more than once
 }
 
 func (p *pausing) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -209,8 +210,14 @@ func (p *pausing) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
-func pause(c *Client, path string, before bool) *pausing {
+// pause installs a pausing transport on c. The held request is released
+// at the end of the test at the latest, so a failed assertion never leaves
+// a goroutine blocked on it.
+func pause(t *testing.T, c *Client, path string, before bool) *pausing {
+	t.Helper()
 	p := &pausing{base: c.http.Transport, path: path, before: before, arrived: make(chan struct{}), release: make(chan struct{})}
+	p.unblock = sync.OnceFunc(func() { close(p.release) })
+	t.Cleanup(p.unblock)
 	c.http.Transport = p
 	return p
 }
@@ -222,7 +229,7 @@ func TestLogout_RacingIntrospectionIsNotCached(t *testing.T) {
 		s, c := fake(t)
 		token, err := s.Create("alex")
 		require.NoError(t, err)
-		p := pause(c, "/v1/sessions/introspect", false)
+		p := pause(t, c, "/v1/sessions/introspect", false)
 
 		validated := make(chan error, 1)
 		go func() {
@@ -231,7 +238,7 @@ func TestLogout_RacingIntrospectionIsNotCached(t *testing.T) {
 		}()
 		<-p.arrived // miranda-auth has answered "active"
 		require.NoError(t, c.Logout(context.Background(), token))
-		close(p.release)
+		p.unblock()
 		require.NoError(t, <-validated, "that Validate began before the logout")
 
 		_, err = c.Validate(context.Background(), token)
@@ -242,14 +249,14 @@ func TestLogout_RacingIntrospectionIsNotCached(t *testing.T) {
 		s, c := fake(t)
 		token, err := s.Create("alex")
 		require.NoError(t, err)
-		p := pause(c, "/v1/logout", true)
+		p := pause(t, c, "/v1/logout", true)
 
 		loggedOut := make(chan error, 1)
 		go func() { loggedOut <- c.Logout(context.Background(), token) }()
 		<-p.arrived // Logout has evicted; miranda-auth hasn't seen the logout yet
 		_, err = c.Validate(context.Background(), token)
 		require.NoError(t, err, "still active at miranda-auth")
-		close(p.release)
+		p.unblock()
 		require.NoError(t, <-loggedOut)
 
 		_, err = c.Validate(context.Background(), token)

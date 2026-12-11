@@ -74,7 +74,7 @@ type Options struct {
 	// CertSHA256 optionally pins the server certificate's SHA-256 (hex of
 	// the DER bytes; colons and case ignored), in addition to CACertPEM.
 	CertSHA256 string
-	// Timeout bounds each call; 0 means DefaultTimeout.
+	// Timeout bounds each call; 0 or less means DefaultTimeout.
 	Timeout time.Duration
 	// Logger receives misconfiguration errors; nil discards them.
 	Logger *slog.Logger
@@ -115,7 +115,7 @@ func New(o Options) (*Client, error) {
 	transport.Proxy = nil // a loopback service; never through HTTPS_PROXY
 
 	timeout := o.Timeout
-	if timeout == 0 {
+	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
 	logger := o.Logger
@@ -123,9 +123,15 @@ func New(o Options) (*Client, error) {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &Client{
-		baseURL:  strings.TrimRight(base.String(), "/"),
-		token:    o.Token,
-		http:     &http.Client{Transport: transport, Timeout: timeout},
+		baseURL: strings.TrimRight(base.String(), "/"),
+		token:   o.Token,
+		http: &http.Client{
+			Transport: transport,
+			Timeout:   timeout,
+			// miranda-auth never redirects; following one would carry the
+			// bearer token elsewhere. A 3xx is a non-contract answer.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		logger:   logger,
 		now:      time.Now,
 		sessions: newSessionCache(SessionCacheTTL),
@@ -238,6 +244,9 @@ func (c *Client) responseError(method, path string, resp *http.Response, data []
 		c.logger.Error("authclient: miranda-auth refused Miranda's request; check auth.token_env, the miranda client's key_release and both versions",
 			"method", method, "path", path, "status", resp.StatusCode, "code", code)
 		return auth.Wrap(auth.ErrUnavailable, fmt.Errorf("authclient: %s %s: %w: %s", method, path, kind, eb.Error.Message))
+	}
+	if eb.Error.Message == "" {
+		return auth.Wrap(kind, nil) // Error() is the sentinel's text
 	}
 	return auth.Wrap(kind, errors.New(eb.Error.Message))
 }

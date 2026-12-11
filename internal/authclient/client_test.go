@@ -18,12 +18,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/archer-developer/miranda/internal/auth"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 )
 
 const testToken = "client-token-Zq7-not-a-real-one"
@@ -217,4 +219,44 @@ func TestErrors_TimeoutIsUnavailable(t *testing.T) {
 
 	_, err = c.Info(context.Background())
 	require.ErrorIs(t, err, auth.ErrUnavailable)
+}
+
+// The client never follows a redirect: it would carry the bearer token to
+// another location, and miranda-auth never redirects.
+func TestDo_RedirectIsNotFollowed(t *testing.T) {
+	var followed atomic.Int32
+	srv, certPEM := tlsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/elsewhere" {
+			followed.Add(1)
+			_, _ = io.WriteString(w, `{"webauthn_enabled":true}`)
+			return
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	})
+	c := newTestClient(t, srv, certPEM, nil)
+
+	_, err := c.Info(context.Background())
+	require.ErrorIs(t, err, auth.ErrUnavailable, "a 302 is not a contract answer")
+	require.Zero(t, followed.Load(), "the redirect target got no request")
+}
+
+func TestErrors_EmptyMessageKeepsANonEmptyError(t *testing.T) {
+	s := authtest.New(t)
+	s.Respond(http.MethodPost, "/v1/login/password",
+		authtest.Response{Status: 401, Body: `{"error":{"code":"INVALID_CREDENTIALS","message":""}}`})
+	c, err := New(Options{URL: s.URL, Token: s.Token, CACertPEM: s.CertPEM})
+	require.NoError(t, err)
+
+	_, err = c.LoginPassword(context.Background(), "alex", "pw")
+	require.ErrorIs(t, err, auth.ErrInvalidCredentials)
+	require.NotEmpty(t, err.Error())
+}
+
+func TestNew_NonPositiveTimeoutIsTheDefault(t *testing.T) {
+	_, certPEM := tlsServer(t, answer(200, "{}"))
+	for _, timeout := range []time.Duration{0, -time.Second} {
+		c, err := New(Options{URL: "https://127.0.0.1:8795", Token: "t", CACertPEM: certPEM, Timeout: timeout})
+		require.NoError(t, err)
+		require.Equal(t, DefaultTimeout, c.http.Timeout, timeout)
+	}
 }
