@@ -17,10 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	llm "github.com/archer-developer/miranda-llm"
+	"github.com/archer-developer/miranda-llm/claudecode"
 	"github.com/archer-developer/miranda-llm/llmtest"
 	"github.com/archer-developer/miranda-llm/llmtrace"
 	"github.com/archer-developer/miranda-llm/llmtrace/analyze"
-	"github.com/archer-developer/miranda-llm/claudecode"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/mcp"
 	"github.com/archer-developer/miranda/internal/mcp/mcptest"

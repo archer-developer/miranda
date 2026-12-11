@@ -31,7 +31,7 @@ func runLLMTrace(cfg config.LoggingConfig, args []string) error {
 	if err != nil {
 		return fmt.Errorf("open trace log %s: %w", *file, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	blocks, err := analyze.ParseAll(f)
 	if err != nil {

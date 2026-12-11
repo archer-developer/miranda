@@ -13,8 +13,8 @@ import (
 	"image"
 	_ "image/gif" // image.Decode format registration
 	"image/jpeg"
-	"math"
 	_ "image/png" // image.Decode format registration
+	"math"
 )
 
 // FitDimensions returns the largest width/height that fits srcW x srcH

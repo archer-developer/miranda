@@ -50,6 +50,7 @@ const (
 // never misread as a reminder.
 type Kind string
 
+// The two kinds of scheduled entry; see Kind.
 const (
 	KindTask     Kind = "task"
 	KindReminder Kind = "reminder"

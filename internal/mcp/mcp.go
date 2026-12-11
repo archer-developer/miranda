@@ -31,7 +31,7 @@ var ErrDisconnected = errors.New("mcp: server disconnected")
 
 // prefixedToolName builds the tool name Manager.Tools advertises for a
 // given server/tool pair — the single source of truth for that
-// "<serverName>_<toolName>" convention, used by Tools/Call/serverForTool
+// "<serverName>_<toolName>" convention, used by Tools/Call/serverAndTool
 // below so the format can't drift between where it's built and where it's
 // parsed back apart.
 func prefixedToolName(serverName, toolName string) string {
@@ -530,7 +530,7 @@ func (m *Manager) InjectedArgs(prefixedName string) map[string]string {
 // session-id injection, see docs/medical-card-session-injection.md) that
 // must know the bare tool name, not just its owning server, without
 // duplicating the "<server>_<tool>" convention prefixedToolName already owns
-// as its single source of truth. ServerForTool and serverForTool below both
+// as its single source of truth. ServerForTool below also
 // delegate to the same serverAndTool so there is exactly one place that
 // walks order looking for a prefix match.
 func (m *Manager) ServerAndTool(prefixedName string) (server, tool string, ok bool) {
@@ -580,11 +580,6 @@ func serverAndTool(order []string, prefixedName string) (server, tool string, ok
 		}
 	}
 	return "", "", false
-}
-
-func serverForTool(order []string, prefixedName string) (string, bool) {
-	server, _, ok := serverAndTool(order, prefixedName)
-	return server, ok
 }
 
 // checkHealth proactively verifies name's currently-connected client is

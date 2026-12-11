@@ -295,7 +295,6 @@ func (s *Store) migrate(ctx context.Context) error {
 	return nil
 }
 
-
 // StartConversation records a new conversation for userID and returns its
 // generated id. If userID hasn't been seen before, it's registered too.
 func (s *Store) StartConversation(ctx context.Context, userID, source string) (string, error) {

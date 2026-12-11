@@ -3,9 +3,10 @@ package agentloop
 import (
 	"context"
 	"fmt"
-	"github.com/archer-developer/miranda/internal/mcp"
 	"sort"
 	"strings"
+
+	"github.com/archer-developer/miranda/internal/mcp"
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda/internal/hub"

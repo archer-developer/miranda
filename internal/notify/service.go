@@ -152,14 +152,17 @@ func normalizeVAPIDSubject(subject string) string {
 // out *Store directly) so a future concern (e.g. rate-limiting reads)
 // has one place to land without touching every caller.
 
+// ListForUser returns userID's newest notifications, at most limit.
 func (s *Service) ListForUser(ctx context.Context, userID string, limit int) ([]Notification, error) {
 	return s.store.ListForUser(ctx, userID, limit)
 }
 
+// UnreadCount returns how many of userID's notifications are unread.
 func (s *Service) UnreadCount(ctx context.Context, userID string) (int, error) {
 	return s.store.UnreadCount(ctx, userID)
 }
 
+// MarkAllRead marks every one of userID's notifications read.
 func (s *Service) MarkAllRead(ctx context.Context, userID string) error {
 	return s.store.MarkAllRead(ctx, userID)
 }
