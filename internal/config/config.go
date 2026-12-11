@@ -1040,6 +1040,13 @@ type WebUIConfig struct {
 	// is signing in) and as the fallback for any user without their own
 	// UserConfig.Language. One of "ru", "be", "en".
 	DefaultLanguage string `yaml:"default_language"`
+	// CookieSecure adds the Secure attribute to the session cookie, so the
+	// browser only ever sends it over HTTPS. Set it to true in production,
+	// where the web UI is reached through TLS (a reverse proxy, or
+	// server.tls): there the cookie must never travel over plain HTTP. Off
+	// by default because the plain-HTTP listener (server.http_addr) is also
+	// used for LAN and local logins, which a Secure cookie would break.
+	CookieSecure bool `yaml:"cookie_secure"`
 }
 
 // AgentConfig controls high-level agent behaviour that is separate from

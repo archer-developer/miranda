@@ -564,6 +564,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 		if err != nil {
 			return err
 		}
+		wh.SetCookieSecure(cfg.WebUI.CookieSecure)
 		webHandler = wh
 	}
 

@@ -38,6 +38,17 @@ tts:
 	require.Equal(t, "", cfg.LLM.DefaultProvider)
 }
 
+func TestLoad_WebUICookieSecure(t *testing.T) {
+	require.False(t, Default().WebUI.CookieSecure, "off by default: the session cookie is unchanged")
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("web_ui:\n  cookie_secure: true\n"), 0o644))
+	cfg, err := Load(path)
+	require.NoError(t, err)
+	require.True(t, cfg.WebUI.CookieSecure)
+	require.True(t, cfg.WebUI.Enabled, "the other web_ui defaults stay")
+}
+
 func TestDefault_TTSToolsOnAndNoDefaultDevice(t *testing.T) {
 	cfg := Default()
 

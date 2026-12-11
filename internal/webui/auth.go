@@ -245,6 +245,7 @@ func (h *Handler) setSessionCookie(w http.ResponseWriter, r *http.Request, user 
 		// dashboard, not a multi-tenant public service.
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   cookieMaxAge(sess.ExpiresAt),
+		Secure:   h.cookieSecure,
 	})
 
 	// First login this session: adopt the account's preferred language if
@@ -254,6 +255,13 @@ func (h *Handler) setSessionCookie(w http.ResponseWriter, r *http.Request, user 
 			setLangCookie(w, user.Language)
 		}
 	}
+}
+
+// SetCookieSecure sets whether the session cookie carries the Secure
+// attribute (config web_ui.cookie_secure; off by default). Call it before
+// the Handler serves its first request.
+func (h *Handler) SetCookieSecure(secure bool) {
+	h.cookieSecure = secure
 }
 
 // cookieMaxAge is the cookie lifetime in whole seconds until expiresAt,
@@ -291,6 +299,7 @@ func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
+		Secure:   h.cookieSecure,
 	})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

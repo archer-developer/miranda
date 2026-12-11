@@ -545,6 +545,11 @@ web_ui:
   # log lines, so it needs more headroom than a chat-only buffer.
   log_buffer_size: 2000
   default_language: "be" # ru | be | en — used for the login page and any user without their own `language`
+  # Adds the Secure attribute to the session cookie (sent over HTTPS only).
+  # Set true in production behind TLS (a reverse proxy, or tls.enabled);
+  # leave false when logging in over plain http_addr (LAN, localhost),
+  # which a Secure cookie would break.
+  cookie_secure: false
 
 webauthn:
   # Optional passwordless/biometric ("passkey") login — off by default,

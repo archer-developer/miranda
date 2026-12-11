@@ -102,6 +102,7 @@ type Handler struct {
 	defaultLanguage string
 	avatarsDir      string // see New's doc comment; "" disables avatar upload/serving entirely
 	assetVersion    string // see staticAssetVersion; templates embed this in /static/v<version>/ URLs
+	cookieSecure    bool   // see SetCookieSecure
 	logger          *slog.Logger
 }
 
