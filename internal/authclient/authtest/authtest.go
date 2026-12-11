@@ -20,7 +20,15 @@
 // (login/finish, after SetPasskeyUser) is always key-bearing, as a PRF
 // login; Create is never key-bearing; login/begin refuses any body; the
 // body is decoded before the passkeys-enabled check; nothing checks an
-// origin, a challenge or a credential. The web UI characterization tests
+// origin, a challenge or a credential. Also: logout of a long-expired
+// key-bearing session always locks the key (the fake has no reaper; the real
+// service locks nothing once the reaper or a later login removed the
+// session; pinned against the real binary in Task 15); there is no login
+// rate limiter and no key_release check (429/403 only through Respond); a
+// body of null is accepted by both; GET /v1/keys/a/b is a prefix match here
+// (409 KEY_LOCKED) but 404 NOT_FOUND in the real service; credential_id is
+// not validated as base64url (the real service answers 400 BAD_REQUEST; the
+// relays' exact-body assertions and the real-binary tests cover it). The web UI characterization tests
 // and test/integration run the same flows against the real binary
 // (StartBinary), which covers those paths.
 //
@@ -326,7 +334,8 @@ func decodeStrict(body []byte, dst any) bool {
 	if err := dec.Decode(dst); err != nil {
 		return false
 	}
-	return !dec.More()
+	// As miranda-auth's decodeJSON: nothing but whitespace may follow.
+	return errors.Is(dec.Decode(&struct{}{}), io.EOF)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

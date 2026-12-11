@@ -43,6 +43,20 @@ func TestServer_ChecksTheClientToken(t *testing.T) {
 	status, body := c.call(http.MethodGet, "/v1/info", "", "wrong")
 	require.Equal(t, http.StatusUnauthorized, status)
 	require.Contains(t, body, `"UNAUTHORIZED_CLIENT"`)
+
+	for _, header := range []string{"", "bearer " + c.s.Token} {
+		req, err := http.NewRequest(http.MethodGet, c.s.URL+"/v1/info", nil)
+		require.NoError(t, err)
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		resp, err := c.http.Do(req)
+		require.NoError(t, err)
+		out, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, "header %q", header)
+		require.Contains(t, string(out), `"UNAUTHORIZED_CLIENT"`)
+	}
 }
 
 func TestServer_DecodesStrictly(t *testing.T) {
@@ -51,6 +65,10 @@ func TestServer_DecodesStrictly(t *testing.T) {
 	status, body := c.call(http.MethodPost, "/v1/login/password", `{"username":"alex","password":"pw","ceremonyId":"x"}`, c.s.Token)
 	require.Equal(t, http.StatusBadRequest, status)
 	require.Contains(t, body, `"BAD_REQUEST"`)
+	for _, trailing := range []string{`{"username":"alex"}}`, `{"username":"alex"}]`} {
+		status, _ = c.call(http.MethodPost, "/v1/login/password", trailing, c.s.Token)
+		require.Equal(t, http.StatusBadRequest, status, trailing)
+	}
 	status, _ = c.call(http.MethodPost, "/v1/webauthn/login/begin", `{}`, c.s.Token)
 	require.Equal(t, http.StatusBadRequest, status, "login/begin takes no body")
 }
