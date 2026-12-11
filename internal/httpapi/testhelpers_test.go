@@ -10,12 +10,25 @@ import (
 	"github.com/archer-developer/miranda-llm/llmtest"
 	"github.com/archer-developer/miranda-llm/router"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
+	"github.com/archer-developer/miranda/internal/auth"
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/hub"
 	"github.com/archer-developer/miranda/internal/mcp"
 	"github.com/archer-developer/miranda/internal/memory"
+	"github.com/archer-developer/miranda/internal/session"
 )
+
+// localSessions wraps a session store in the local auth.SessionValidator,
+// the way cmd/miranda wires it. A nil store stays a true nil interface, so
+// NewServer sees "no session auth" exactly as before.
+func localSessions(store *session.Store) auth.SessionValidator {
+	if store == nil {
+		return nil
+	}
+	return authlocal.NewSessionValidator(store, nil, nil)
+}
 
 // selfEscalation configures provider as its own escalation target — mirrors
 // internal/agent_loop's own test helper of the same name (duplicated rather

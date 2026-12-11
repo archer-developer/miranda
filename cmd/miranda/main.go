@@ -580,7 +580,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 			"env", cfg.Server.AuthTokenEnv, "http_addr", cfg.Server.HTTPAddr, "tls_enabled", cfg.Server.TLS.Enabled, "tls_addr", cfg.Server.TLS.Addr)
 	}
 
-	server := httpapi.NewServer(orchestrator, eventHub, authToken, webHandler, logger, usersRegistry, sessions)
+	server := httpapi.NewServer(orchestrator, eventHub, authToken, webHandler, logger, usersRegistry, sessionValidator)
 	// handleInput logs the raw request body before auth and parsing, which
 	// makes it the earliest sink for user text anywhere in the process —
 	// earlier than the stores, and it reaches the systemd journal, which our

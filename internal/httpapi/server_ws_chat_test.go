@@ -54,7 +54,7 @@ func TestServer_HandleWSChat_RejectsCrossUserAccess(t *testing.T) {
 	token, err := sessions.Create("alice")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -87,7 +87,7 @@ func TestServer_HandleWSChat_ReceivesOwnConversationEvents(t *testing.T) {
 	token, err := sessions.Create("alice")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -139,7 +139,7 @@ func TestServer_HandleWSChat_DoesNotLeakOtherUsersEvents(t *testing.T) {
 	bobToken, err := sessions.Create("bob")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 

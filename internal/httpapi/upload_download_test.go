@@ -42,7 +42,7 @@ func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *ses
 	sandbox := fakeSandboxFiles(t, "file contents")
 	t.Cleanup(sandbox.Close)
 
-	server := NewServer(o, o.Hub(), authToken, nil, nil, registry, sessions)
+	server := NewServer(o, o.Hub(), authToken, nil, nil, registry, localSessions(sessions))
 	server.SetUploadHandler(0)
 
 	return server, store, sandbox.URL

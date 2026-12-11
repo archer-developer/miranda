@@ -19,6 +19,7 @@ import (
 
 	"github.com/archer-developer/miranda-llm/llmtest"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
+	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
@@ -52,7 +53,7 @@ func TestChar_Authorize_ExpiredCookieFallsBackToBearer(t *testing.T) {
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -72,7 +73,7 @@ func TestChar_Authorize_ExpiredCookieWithoutBearerIsUnauthorized(t *testing.T) {
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -92,7 +93,7 @@ func TestChar_Authorize_SessionForUserMissingFromRegistryIsAccepted(t *testing.T
 	token, err := sessions.Create("ghost")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, authlocal.NewSessionValidator(sessions, registry, nil))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -109,7 +110,7 @@ func TestChar_WSLogs_SessionCookieAuthorizes(t *testing.T) {
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 

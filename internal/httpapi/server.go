@@ -6,6 +6,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,8 +16,8 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/hub"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -28,7 +29,7 @@ type Server struct {
 	hub           *hub.Hub
 	authToken     string
 	users         *users.Registry
-	sessions      *session.Store
+	sessions      auth.SessionValidator
 	logger        *slog.Logger
 	telegram      *TelegramWebhook // set via SetTelegramWebhook; nil means the channel is disabled
 	upload        *uploadConfig    // set via SetUploadHandler; nil means POST /api/upload, GET /files/{id}, and GET /api/files/{file_id} are not registered
@@ -73,10 +74,12 @@ type uploadConfig struct {
 
 // NewServer builds a Server. webUI, if non-nil, is mounted at "/" (see
 // internal/webui) — nil is fine for tests that only care about the API.
-// usersRegistry/sessions authenticate browser-originated requests (web UI
-// login) as an alternative to authToken's bearer-token auth (HA/curl/scripts);
-// either may be nil, in which case that auth path is simply unavailable.
-func NewServer(orchestrator *agentloop.Orchestrator, h *hub.Hub, authToken string, webUI http.Handler, logger *slog.Logger, usersRegistry *users.Registry, sessions *session.Store) *Server {
+// sessions authenticates browser-originated requests (the web UI's session
+// cookie) as an alternative to authToken's bearer-token auth
+// (HA/curl/scripts); usersRegistry maps raw HA/Telegram ids to usernames.
+// Either may be nil (pass untyped nil, never a nil pointer, for sessions),
+// in which case that path is simply unavailable.
+func NewServer(orchestrator *agentloop.Orchestrator, h *hub.Hub, authToken string, webUI http.Handler, logger *slog.Logger, usersRegistry *users.Registry, sessions auth.SessionValidator) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -167,9 +170,9 @@ func (s *Server) handleInput(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logger.Info("received input request", "remote_addr", r.RemoteAddr, "body", s.redact(string(body)))
 
-	sessionUser, authenticated := s.authorize(r)
-	if !authenticated {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	sessionUser, err := s.authorize(r)
+	if err != nil {
+		writeAuthError(w, err)
 		return
 	}
 
@@ -220,18 +223,47 @@ func (s *Server) handleInput(w http.ResponseWriter, r *http.Request) {
 // the bearer token first would make that identity unreachable, since an
 // empty auth_token would short-circuit every request as anonymous before
 // the cookie is ever looked at.
-func (s *Server) authorize(r *http.Request) (sessionUser string, ok bool) {
+//
+// A cookie whose check fails with anything but auth.ErrInvalidSession (the
+// auth backend is unreachable, or answered ErrInternal or ErrRateLimited)
+// fails the request with that error, whatever else it carries: the
+// session's state is unknown, so falling through to the bearer token (or
+// to the open LAN dev mode) would run a logged-in browser's request under
+// another identity. HA and scripts send no cookie, so they keep working
+// through an auth outage. Otherwise it returns errUnauthorized when
+// neither a live session nor the bearer token authorizes the request.
+func (s *Server) authorize(r *http.Request) (sessionUser string, err error) {
 	if s.sessions != nil {
-		if cookie, err := r.Cookie(session.CookieName); err == nil {
-			if username, valid := s.sessions.Validate(cookie.Value); valid {
-				return username, true
+		if cookie, cerr := r.Cookie(auth.CookieName); cerr == nil {
+			sess, verr := s.sessions.Validate(r.Context(), cookie.Value)
+			switch {
+			case verr == nil:
+				return sess.User.Username, nil
+			case !errors.Is(verr, auth.ErrInvalidSession):
+				return "", fmt.Errorf("httpapi: session check failed: %w", verr)
 			}
 		}
 	}
 	if s.bearerAuthorized(r) {
-		return "", true
+		return "", nil
 	}
-	return "", false
+	return "", errUnauthorized
+}
+
+// errUnauthorized is authorize's "neither a live session nor the bearer
+// token" answer.
+var errUnauthorized = errors.New("httpapi: unauthorized")
+
+// writeAuthError answers an authorize failure: 401 for errUnauthorized,
+// 502 for a failed session check (extraction plan §4.4: an outage must not
+// look like a logout to the browser). The local implementation only ever
+// fails a session check with auth.ErrInvalidSession.
+func writeAuthError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errUnauthorized) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	http.Error(w, "auth service unavailable", http.StatusBadGateway)
 }
 
 func (s *Server) bearerAuthorized(r *http.Request) bool {
@@ -247,8 +279,8 @@ func (s *Server) bearerAuthorized(r *http.Request) bool {
 // handleInput — the live log can contain full conversation text, so it's
 // not something to leave open to anyone who finds the URL.
 func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.authorize(r); !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	if _, err := s.authorize(r); err != nil {
+		writeAuthError(w, err)
 		return
 	}
 
@@ -314,9 +346,9 @@ func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
 // channel/tab is mid-flight would have no way to show a waiting indicator
 // until the next REST poll tick or the turn's own turn_ended event.
 func (s *Server) handleWSChat(w http.ResponseWriter, r *http.Request) {
-	sessionUser, ok := s.authorize(r)
-	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	sessionUser, err := s.authorize(r)
+	if err != nil {
+		writeAuthError(w, err)
 		return
 	}
 	if sessionUser == "" || sessionUser != r.PathValue("username") {

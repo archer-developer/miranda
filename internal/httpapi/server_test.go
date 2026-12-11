@@ -180,7 +180,7 @@ func TestServer_HandleInput_SessionCookieGrantsAccessAndSetsIdentity(t *testing.
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -221,7 +221,7 @@ func TestServer_HandleInput_SessionCookieIdentityWinsEvenWithOpenBearerAuth(t *t
 	// auth_token empty ("LAN-only dev mode" — bearerAuthorized always passes)
 	// must not cause a logged-in dashboard session's identity to be
 	// discarded in favor of the anonymous/default user.
-	server := NewServer(o, o.Hub(), "", nil, nil, registry, sessions)
+	server := NewServer(o, o.Hub(), "", nil, nil, registry, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -260,7 +260,7 @@ func TestServer_HandleInput_MemoryAndConversationShareSameKeyAcrossChannels(t *t
 	token, err := sessions.Create("archer")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, registry, sessions)
+	server := NewServer(o, o.Hub(), "", nil, nil, registry, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -305,7 +305,7 @@ func TestServer_HandleInput_InvalidSessionCookieIsUnauthorized(t *testing.T) {
 	o, _, _ := newTestOrchestrator(t, provider)
 	sessions := session.NewStore(time.Hour)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessions)
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 

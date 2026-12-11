@@ -53,9 +53,9 @@ type UploadResponse struct {
 // body; the caller is expected to include the returned file_id in the next
 // InputRequest.Attachments list.
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
-	sessionUser, ok := s.authorize(r)
-	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	sessionUser, err := s.authorize(r)
+	if err != nil {
+		writeAuthError(w, err)
 		return
 	}
 	if s.upload == nil {
@@ -245,9 +245,9 @@ func (s *Server) handleFilesServe(w http.ResponseWriter, r *http.Request) {
 // retry can re-fetch the same file_id until whichever remote TTL sweeper
 // owns it removes it there.
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
-	sessionUser, ok := s.authorize(r)
-	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	sessionUser, err := s.authorize(r)
+	if err != nil {
+		writeAuthError(w, err)
 		return
 	}
 	if s.upload == nil {
