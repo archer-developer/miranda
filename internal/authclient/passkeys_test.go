@@ -53,12 +53,12 @@ func TestProbe_RelayShapes(t *testing.T) {
 	s, c := fake(t)
 	token := login(t, c)
 
-	options, err := c.BeginProbe(context.Background(), token, []byte{1, 2, 3})
+	options, err := c.BeginProbe(context.Background(), token, []byte{0xfb, 0xff})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"publicKey":{"challenge":"cHJvYmU"}}`, string(options))
-	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"AQID"}`, string(s.Requests(http.MethodPost, "/v1/webauthn/register/probe-begin")[0]))
+	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"-_8"}`, string(s.Requests(http.MethodPost, "/v1/webauthn/register/probe-begin")[0]))
 
-	require.NoError(t, c.FinishProbe(context.Background(), token, json.RawMessage(`{"id":"cred","credentialId":"AQID"}`)))
+	require.NoError(t, c.FinishProbe(context.Background(), token, json.RawMessage(`{"id":"cred","credentialId":"-_8"}`)))
 	require.JSONEq(t, `{"session_token":"`+token+`","credential":{"id":"cred"}}`, string(s.Requests(http.MethodPost, "/v1/webauthn/register/probe-finish")[0]))
 }
 

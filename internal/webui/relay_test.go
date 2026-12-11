@@ -136,21 +136,21 @@ func TestRelay_Probe(t *testing.T) {
 	r := newRelayStack(t)
 	token := r.session(t)
 
-	begin := r.call(http.MethodPost, "/api/webauthn/register/probe-begin", token, `{"credentialId":"AQID"}`)
+	begin := r.call(http.MethodPost, "/api/webauthn/register/probe-begin", token, `{"credentialId":"-_8"}`)
 	require.Equal(t, http.StatusOK, begin.Code)
 	require.JSONEq(t, `{"publicKey":{"challenge":"cHJvYmU"}}`, begin.Body.String())
-	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"AQID"}`, r.lastBody(t, "/v1/webauthn/register/probe-begin"))
+	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"-_8"}`, r.lastBody(t, "/v1/webauthn/register/probe-begin"))
 
-	finish := r.call(http.MethodPost, "/api/webauthn/register/probe-finish", token, `{"id":"cred","credentialId":"AQID"}`)
+	finish := r.call(http.MethodPost, "/api/webauthn/register/probe-finish", token, `{"id":"cred","credentialId":"-_8"}`)
 	require.Equal(t, http.StatusNoContent, finish.Code)
 	require.JSONEq(t, `{"session_token":"`+token+`","credential":{"id":"cred"}}`, r.lastBody(t, "/v1/webauthn/register/probe-finish"))
 
 	for code, status := range map[string]int{"NO_PRF": 422, "SLOT_FAILED": 409, "PROBE_FAILED": 400} {
 		r.auth.Respond(http.MethodPost, "/v1/webauthn/register/probe-finish", authtest.Response{Status: 400, Body: `{"error":{"code":"` + code + `","message":"m"}}`})
-		require.Equal(t, status, r.call(http.MethodPost, "/api/webauthn/register/probe-finish", token, `{"id":"cred","credentialId":"AQID"}`).Code, code)
+		require.Equal(t, status, r.call(http.MethodPost, "/api/webauthn/register/probe-finish", token, `{"id":"cred","credentialId":"-_8"}`).Code, code)
 	}
 	r.auth.Respond(http.MethodPost, "/v1/webauthn/register/probe-begin", authtest.Response{Status: 404, Body: `{"error":{"code":"UNKNOWN_CREDENTIAL","message":"m"}}`})
-	require.Equal(t, http.StatusNotFound, r.call(http.MethodPost, "/api/webauthn/register/probe-begin", token, `{"credentialId":"AQID"}`).Code)
+	require.Equal(t, http.StatusNotFound, r.call(http.MethodPost, "/api/webauthn/register/probe-begin", token, `{"credentialId":"-_8"}`).Code)
 }
 
 func TestRelay_ListAndDelete(t *testing.T) {
@@ -167,12 +167,12 @@ func TestRelay_ListAndDelete(t *testing.T) {
 	list = r.call(http.MethodGet, "/api/webauthn/credentials", token, "")
 	require.JSONEq(t, `[{"id":"AQID","nickname":"iPhone","transports":"internal","created_at":"c"}]`, list.Body.String(), "a bare array")
 
-	del := r.call(http.MethodDelete, "/api/webauthn/credentials/AQID", token, "")
+	del := r.call(http.MethodDelete, "/api/webauthn/credentials/-_8", token, "")
 	require.Equal(t, http.StatusNoContent, del.Code)
-	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"AQID"}`, r.lastBody(t, "/v1/webauthn/credentials/delete"))
+	require.JSONEq(t, `{"session_token":"`+token+`","credential_id":"-_8"}`, r.lastBody(t, "/v1/webauthn/credentials/delete"))
 
 	r.auth.Respond(http.MethodPost, "/v1/webauthn/credentials/delete", authtest.Response{Status: 409, Body: `{"error":{"code":"LAST_KEY_SLOT","message":"m"}}`})
-	del = r.call(http.MethodDelete, "/api/webauthn/credentials/AQID", token, "")
+	del = r.call(http.MethodDelete, "/api/webauthn/credentials/-_8", token, "")
 	require.Equal(t, http.StatusConflict, del.Code)
 }
 
@@ -183,6 +183,7 @@ func TestRelay_SessionCheck(t *testing.T) {
 	token := r.session(t)
 
 	require.Equal(t, http.StatusNoContent, r.call(http.MethodGet, "/api/session", token, "").Code)
+	require.JSONEq(t, `{"session_token":"`+token+`"}`, r.lastBody(t, "/v1/sessions/introspect"))
 	require.Equal(t, http.StatusUnauthorized, r.call(http.MethodGet, "/api/session", "unknown", "").Code)
 
 	r.auth.SetDown(true)
