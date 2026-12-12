@@ -126,7 +126,7 @@ func TestExecuteTool_ProceedsWithoutKeyWhenLocked(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	// Keyring configured, server whitelisted, but nobody has unlocked "alex"'s key.
+	// Keys configured, server whitelisted, but nobody has unlocked "alex"'s key.
 	o.SetKeyProvider(newTestKeys("someone-else", []byte("01234567890123456789012345678901")))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 

@@ -212,6 +212,14 @@ func (s *Server) Create(username string) (string, error) {
 	return s.createLocked(username, false), nil
 }
 
+// Live reports whether token is a live session.
+func (s *Server) Live(token string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.liveLocked(token)
+	return ok
+}
+
 // Expire makes token's session expired now.
 func (s *Server) Expire(token string) {
 	s.mu.Lock()

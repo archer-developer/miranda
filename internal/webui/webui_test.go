@@ -17,11 +17,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/archer-developer/miranda/internal/authlocal"
+	"github.com/archer-developer/miranda/internal/auth"
+	"github.com/archer-developer/miranda/internal/authclient"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/replyformat"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -86,83 +87,60 @@ func (f *fakeTurnTracker) TurnStatus(userID string) (bool, time.Time) {
 	return f.inProgress, f.startedAt
 }
 
-func mustHash(t *testing.T, password string) string {
+// newTestAuth is the auth backend the handler tests run on: the fake
+// miranda-auth (internal/authclient/authtest), passkeys off, with one user,
+// "alex"/"555".
+func newTestAuth(t *testing.T) *authtest.Server {
 	t.Helper()
-	hash, err := authlocal.HashPassword(password)
-	require.NoError(t, err)
-	return hash
+	a := authtest.New(t)
+	a.AddUser("alex", "Alex", "555")
+	a.SetWebAuthn(false)
+	return a
 }
 
-// newLocalAuth is the auth stack the handler tests run on: the local
-// implementation (internal/authlocal) over a real session store (1h) and
-// one configured user, "alex"/"555". wa nil disables passkeys; kr nil
-// means a fakeKeyringService.
-func newLocalAuth(t *testing.T, wa authlocal.WebAuthn, kr authlocal.Keyring) authlocal.Deps {
+// newHandlerWith builds a Handler over an authclient.Client for a, the way
+// cmd/miranda wires it, with "alex" in the registry.
+func newHandlerWith(t *testing.T, hist History, mem Memory, turns TurnTracker, notifySvc Notify, a *authtest.Server, avatarsDir string) *Handler {
 	t.Helper()
-	cfgs := []config.UserConfig{{Username: "alex", PasswordHash: mustHash(t, "555"), FullName: "Alex"}}
-	registry, err := users.NewRegistry(cfgs)
+	client, err := authclient.New(authclient.Options{URL: a.URL, Token: a.Token, CACertPEM: a.CertPEM})
 	require.NoError(t, err)
-	if kr == nil {
-		kr = &fakeKeyringService{}
-	}
-	return authlocal.Deps{
-		Users:     registry,
-		Passwords: authlocal.NewPasswords(cfgs),
-		Sessions:  session.NewStore(time.Hour),
-		Keyring:   kr,
-		WebAuthn:  wa,
-		Logger:    testLogger(),
-	}
-}
-
-// newHandlerWith builds a Handler over the local auth implementation d.
-func newHandlerWith(t *testing.T, hist History, mem Memory, turns TurnTracker, notifySvc Notify, d authlocal.Deps, avatarsDir string) *Handler {
-	t.Helper()
-	h, err := New(hist, mem, turns, notifySvc,
-		authlocal.NewAuthenticator(d), authlocal.NewSessionValidator(d.Sessions, d.Users, d.Keyring), authlocal.NewPasskeys(d),
-		d.Users, "ru", avatarsDir, testLogger())
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "alex", FullName: "Alex"}})
+	require.NoError(t, err)
+	h, err := New(hist, mem, turns, notifySvc, client, client, client, registry, "ru", avatarsDir, testLogger())
 	require.NoError(t, err)
 	return h
 }
 
 // newTestHandler builds a Handler with one configured user ("alex"/"555")
-// and returns it alongside its session store so tests can create sessions
-// directly without going through the login form.
-func newTestHandler(t *testing.T, fake *fakeHistory) (*Handler, *session.Store) {
+// and returns it alongside the fake auth service so tests can create
+// sessions directly without going through the login form.
+func newTestHandler(t *testing.T, fake *fakeHistory) (*Handler, *authtest.Server) {
 	t.Helper()
 	h, sessions, _ := newTestHandlerWithMemory(t, fake)
 	return h, sessions
 }
 
-func newTestHandlerWithMemory(t *testing.T, fake *fakeHistory) (*Handler, *session.Store, *fakeMemory) {
+func newTestHandlerWithMemory(t *testing.T, fake *fakeHistory) (*Handler, *authtest.Server, *fakeMemory) {
 	t.Helper()
-	d := newLocalAuth(t, nil, nil)
+	a := newTestAuth(t)
 	mem := newFakeMemory()
-	return newHandlerWith(t, fake, mem, nil, nil, d, ""), d.Sessions, mem
+	return newHandlerWith(t, fake, mem, nil, nil, a, ""), a, mem
 }
 
 // newTestHandlerWithTurns is newTestHandler plus a fakeTurnTracker, for
 // tests covering GET /api/turn-status.
-func newTestHandlerWithTurns(t *testing.T, turns *fakeTurnTracker) (*Handler, *session.Store) {
+func newTestHandlerWithTurns(t *testing.T, turns *fakeTurnTracker) (*Handler, *authtest.Server) {
 	t.Helper()
-	d := newLocalAuth(t, nil, nil)
-	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), turns, nil, d, ""), d.Sessions
+	a := newTestAuth(t)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), turns, nil, a, ""), a
 }
 
-// newTestHandlerWithKeyring is newTestHandler plus a fakeKeyringService, for
-// tests covering the password-login/logout keyring hooks (no WebAuthn).
-func newTestHandlerWithKeyring(t *testing.T, keyringFake *fakeKeyringService) (*Handler, *session.Store) {
-	t.Helper()
-	d := newLocalAuth(t, nil, keyringFake)
-	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, d, ""), d.Sessions
-}
-
-func authedRequest(t *testing.T, sessions *session.Store, method, target string) *http.Request {
+func authedRequest(t *testing.T, sessions *authtest.Server, method, target string) *http.Request {
 	t.Helper()
 	token, err := sessions.Create("alex")
 	require.NoError(t, err)
 	req := httptest.NewRequest(method, target, nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	return req
 }
 
@@ -225,7 +203,7 @@ func TestLoginFlow_CorrectCredentialsGrantsSession(t *testing.T) {
 	cookies := rec.Result().Cookies()
 	var sessionCookie *http.Cookie
 	for _, c := range cookies {
-		if c.Name == session.CookieName {
+		if c.Name == auth.CookieName {
 			sessionCookie = c
 		}
 	}
@@ -246,7 +224,7 @@ func TestLoginFlow_WrongPasswordRedirectsWithError(t *testing.T) {
 	require.Equal(t, "/login?error=1", rec.Header().Get("Location"))
 
 	for _, c := range rec.Result().Cookies() {
-		require.NotEqual(t, session.CookieName, c.Name)
+		require.NotEqual(t, auth.CookieName, c.Name)
 	}
 }
 
@@ -257,60 +235,14 @@ func TestLogout_DestroysSession(t *testing.T) {
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusSeeOther, rec.Code)
 	require.Equal(t, "/login", rec.Header().Get("Location"))
 
-	_, ok := sessions.Validate(token)
-	require.False(t, ok, "session should be destroyed after logout")
-}
-
-func TestLoginFlow_UnlocksKeyringWithPassword(t *testing.T) {
-	keyringFake := &fakeKeyringService{}
-	h, _ := newTestHandlerWithKeyring(t, keyringFake)
-
-	form := url.Values{"username": {"alex"}, "password": {"555"}}
-	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusSeeOther, rec.Code)
-	require.Equal(t, "alex", keyringFake.gotUnlockPasswordUsername)
-	require.Equal(t, "555", keyringFake.gotUnlockPasswordPassword)
-}
-
-func TestLoginFlow_KeyringFailureDoesNotBlockLogin(t *testing.T) {
-	keyringFake := &fakeKeyringService{unlockPasswordErr: errBoom}
-	h, _ := newTestHandlerWithKeyring(t, keyringFake)
-
-	form := url.Values{"username": {"alex"}, "password": {"555"}}
-	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusSeeOther, rec.Code)
-	require.Equal(t, "/", rec.Header().Get("Location"), "a keyring error must never turn into a login failure")
-}
-
-func TestLogout_LocksKeyring(t *testing.T) {
-	keyringFake := &fakeKeyringService{}
-	h, sessions := newTestHandlerWithKeyring(t, keyringFake)
-
-	token, err := sessions.Create("alex")
-	require.NoError(t, err)
-
-	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusSeeOther, rec.Code)
-	require.Equal(t, "alex", keyringFake.gotLockUsername)
+	require.False(t, sessions.Live(token), "session should be destroyed after logout")
 }
 
 func TestHandleStatic_ServesCompiledStylesheetWithoutAuth(t *testing.T) {
@@ -341,7 +273,7 @@ func TestServesLocalAvatarFiles(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "alex.png"), []byte("fake-png-bytes"), 0o644))
 
-	h := newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, newLocalAuth(t, nil, nil), dir)
+	h := newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, nil, newTestAuth(t), dir)
 
 	req := httptest.NewRequest(http.MethodGet, "/static/avatars/alex.png", nil)
 	rec := httptest.NewRecorder()
@@ -490,7 +422,7 @@ func TestHandleMemory_PutOverwritesCurrentUsersContent(t *testing.T) {
 	token, err := sessions.Create("alex")
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPut, "/api/memory", bytes.NewReader(body))
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

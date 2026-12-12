@@ -10,13 +10,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/archer-developer/miranda/internal/auth"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/notify"
-	"github.com/archer-developer/miranda/internal/session"
 )
 
 // fakeNotify implements Notify with canned results/errors, recording the
-// userID/args each method was called with — mirrors fakeWebAuthnService's
-// shape in webauthn_test.go.
+// userID/args each method was called with.
 type fakeNotify struct {
 	notifications []notify.Notification
 	listErr       error
@@ -68,10 +68,10 @@ func (f *fakeNotify) VAPIDPublicKey() string { return f.vapidKey }
 // enabled (a fakeNotify), one configured user ("alex"/"555"), and returns
 // the handler, its session store, and the fake so tests can set canned
 // responses and assert on recorded calls.
-func newTestHandlerWithNotify(t *testing.T, fake *fakeNotify) (*Handler, *session.Store) {
+func newTestHandlerWithNotify(t *testing.T, fake *fakeNotify) (*Handler, *authtest.Server) {
 	t.Helper()
-	d := newLocalAuth(t, nil, nil)
-	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, fake, d, ""), d.Sessions
+	a := newTestAuth(t)
+	return newHandlerWith(t, &fakeHistory{}, newFakeMemory(), nil, fake, a, ""), a
 }
 
 func TestNotificationRoutes_NotRegisteredWhenServiceIsNil(t *testing.T) {
@@ -164,12 +164,12 @@ func TestHandleGetVAPIDKey_ReturnsPublicKey(t *testing.T) {
 // authedRequestWithBody is authedRequest plus a request body — the memory
 // PUT tests (webui_test.go) build this by hand each time; factored out here
 // since the push subscribe/unsubscribe tests below need it three times.
-func authedRequestWithBody(t *testing.T, sessions *session.Store, method, target string, body []byte) *http.Request {
+func authedRequestWithBody(t *testing.T, sessions *authtest.Server, method, target string, body []byte) *http.Request {
 	t.Helper()
 	token, err := sessions.Create("alex")
 	require.NoError(t, err)
 	req := httptest.NewRequest(method, target, bytes.NewReader(body))
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	return req
 }
 
