@@ -483,19 +483,17 @@ with a reverse proxy instead and point those features at *its* hostname.
 
 Signing in is mandatory — no anonymous access, no opt-out. With no `users`
 configured, the dashboard is simply unreachable (fail-closed by design).
+Passwords and passkeys are checked by
+[miranda-auth](https://github.com/archer-developer/miranda-auth) (see
+below), which must list every user named here:
 
 ```yaml
 users:
   - username: alex
-    password_hash: "$2a$10$..." # go run ./cmd/hashpw <password>
     full_name: "Alex"
     ha_user_id: "" # links this account to HA's speaker recognition — see below
     telegram_name: "" # see Telegram bot
     language: "ru" # ru | be | en
-```
-
-```bash
-go run ./cmd/hashpw 'your-password'
 ```
 
 **Username is the canonical identity** — the same memory file and history
@@ -507,47 +505,47 @@ find the right value).
 
 ### Auth service (miranda-auth)
 
-By default (`auth.mode: local`) Miranda checks passwords, keeps login
-sessions, passkeys and the encryption keyring itself. With
-`auth.mode: remote` all of that lives in
-[miranda-auth](https://github.com/archer-developer/miranda-auth), a separate
-service on the same host that the baby terminal shares; Miranda keeps its
-login page and cookie and relays every login, session check, passkey call
-and key lookup to it over HTTPS:
+Passwords, passkeys, login sessions and the encryption keyring live in
+[miranda-auth](https://github.com/archer-developer/miranda-auth), a
+separate service on the same host that the baby terminal shares. Miranda
+keeps its login page and cookie and relays every login, session check,
+passkey call and key lookup to it over HTTPS:
 
 ```yaml
 auth:
-  mode: remote
   url: "https://127.0.0.1:8795"
   token_env: MIRANDA_AUTH_CLIENT_TOKEN   # Miranda's client token, in .env
-  ca_cert: "data/tls/miranda-auth-cert.pem"  # miranda-auth's data/tls/cert.pem
+  ca_cert: "./data/tls/miranda-auth-cert.pem"  # miranda-auth's data/tls/cert.pem
   cert_sha256: ""                        # optional extra pin
+storage:
+  # miranda-auth's databases: Miranda never opens them, its backup
+  # snapshots them.
+  keyring_sqlite_path: "/path/to/miranda-auth/data/keyring.db"
+  webauthn_sqlite_path: "/path/to/miranda-auth/data/webauthn.db"
 ```
 
-In remote mode `users[].password_hash` and the `webauthn` section are
-unused (passwords and passkeys are miranda-auth's), and every user in
-`users` must also exist in miranda-auth: start-up logs a warning for any
-that doesn't. While miranda-auth is unreachable, nobody can log in,
-pages answer `502` without logging anyone out, and encrypted tool calls
-fail instead of running without the key. A miranda-auth restart locks every
-user's key until they log in to the web UI again.
+Every user in `users` must also exist in miranda-auth: start-up logs a
+warning for any that doesn't. While miranda-auth is unreachable, nobody can
+log in, pages answer `502` without logging anyone out (a session Miranda
+checked in the last 60 seconds keeps working until that check expires), and
+encrypted tool calls fail instead of running without the key. A
+miranda-auth restart locks every user's key until they log in to the web UI
+again. Five wrong passwords for one user within 15 minutes refuse that
+user's password login through Miranda until the oldest of them is 15
+minutes old, and `login_rate_limit.per_client_global_max` failed password
+logins through Miranda (10 in this deployment; miranda-auth ships 50), for
+any usernames, refuse every password login the same way (miranda-auth's
+rate limits; a miranda-auth restart clears them). Passkey login is not
+limited.
 
 ### Passkey (WebAuthn) login
 
 Passwordless sign-in — Face ID, Touch ID, a phone's screen lock, a USB key —
-alongside the password form:
-
-```yaml
-webauthn:
-  enabled: true
-  rp_id: "miranda.example.com" # bare hostname, no scheme/port
-  rp_display_name: "Miranda"
-  rp_origins: ["https://miranda.example.com"]
-```
-
-Needs a secure context — HTTPS, or `http://localhost` for local dev — so
-these must point at whatever actually terminates TLS in front of Miranda.
-**Changing `rp_id` later orphans every registered passkey.**
+alongside the password form. Configured in miranda-auth (`webauthn.enabled`,
+`rp_id`, `rp_origins`); Miranda shows the passkey button whenever
+miranda-auth reports passkeys on. Needs a secure context — HTTPS, or
+`http://localhost` for local dev. **Changing `rp_id` later orphans every
+registered passkey.**
 
 Register from the web UI's profile screen; the login page then leads with
 whichever method (password or passkey) last worked on that browser,
@@ -558,8 +556,8 @@ tucking the other one behind a single click.
 Always-on per-user encryption for data handed to external MCP tools —
 today the [miranda-diary](https://github.com/archer-developer/miranda-diary)
 tool, but not tied to it specifically. Builds on passkey login above: a
-random master key is generated once per user and unlocked in memory at
-login, via a registered passkey's WebAuthn PRF output and/or your password
+random master key is generated once per user and unlocked in miranda-auth's
+memory at login, via a registered passkey's WebAuthn PRF output and/or your password
 as a fallback — never via the same hash your password is checked against.
 There's nothing to turn on for the keyring itself; what you do configure is
 which MCP servers are allowed to receive the key:
@@ -843,9 +841,9 @@ When enabled, a background ticker (`internal/backup`) runs every
 - This deployment's `config/*.yaml` files (a restored backup can't even
   start without them), copied into a `config/` subdirectory.
 - The `.env` file Miranda was started with, if one exists — included
-  deliberately despite holding API keys/`OAUTH_MASTER_KEY`: `oauth.db` and
-  `keyring.db` are encrypted under keys that live only there, so a backup
-  without it can never be decrypted. File permissions (e.g. a `.env`
+  deliberately despite holding API keys/`OAUTH_MASTER_KEY`: `oauth.db` is
+  encrypted under a key that lives only there, so a backup without it can
+  never be decrypted. File permissions (e.g. a `.env`
   restricted to the owner) are preserved on copy.
 - A `manifest.json` listing what's inside (generation time, each database's
   size and SHA-256).
@@ -881,17 +879,38 @@ in scope for this pass.
 ### Restoring from a backup
 
 ```bash
+mkdir -m 700 /tmp/restore
 tar xzf miranda-20261009-120000.tar.gz -C /tmp/restore
 cat /tmp/restore/manifest.json          # sanity-check what's inside
 sqlite3 /tmp/restore/miranda.db 'PRAGMA integrity_check'  # should print "ok"
 
 systemctl --user stop miranda           # on the server: stop the running process first
-cp /tmp/restore/miranda.db ~/miranda/data/miranda.db
-cp /tmp/restore/webauthn.db ~/miranda/data/webauthn.db   # repeat per store that exists in the archive
+cp /tmp/restore/miranda.db ~/miranda/data/miranda.db     # repeat per Miranda store in the archive
 cp /tmp/restore/.env ~/miranda/.env
 cp -r /tmp/restore/config/. ~/miranda/config/
 systemctl --user start miranda
 ```
+
+`keyring.db` and `webauthn.db` in the archive are **miranda-auth's**
+databases (`storage.keyring_sqlite_path` and `storage.webauthn_sqlite_path`
+point at its files; Miranda never opens them). Restore them into
+miranda-auth's data directory with miranda-auth stopped, removing any
+journal left next to the old files first:
+
+```bash
+systemctl --user stop miranda-auth
+rm -f ~/miranda-auth/data/keyring.db-journal ~/miranda-auth/data/webauthn.db-journal
+install -m 600 /tmp/restore/keyring.db  ~/miranda-auth/data/keyring.db
+install -m 600 /tmp/restore/webauthn.db ~/miranda-auth/data/webauthn.db
+chmod 700 ~/miranda-auth/data
+systemctl --user start miranda-auth     # locks every key: everyone logs in once
+```
+
+The archive does not hold miranda-auth's own `config/config.yaml` (the
+users' password hashes, the clients, miranda-auth's `webauthn.rp_id`) or
+its `.env` (the client tokens): keep a copy of both outside the server
+(mode 600, in encrypted storage) and restore them from there. Without them
+the restored databases can't be used.
 
 ### Manual backups
 

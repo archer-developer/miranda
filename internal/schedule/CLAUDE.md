@@ -1,7 +1,7 @@
 # Scheduled tasks (`internal/schedule`)
 
 Optional (`config.ScheduleConfig.Enabled`, default **true** — unlike
-Telegram/WebAuthn this needs no deployment secret/URL, so it's opt-out,
+Telegram this needs no deployment secret/URL, so it's opt-out,
 not opt-in).
 
 ## Reminders vs. scheduled tasks (`Kind`)

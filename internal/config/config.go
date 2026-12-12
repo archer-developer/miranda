@@ -174,9 +174,9 @@ type StorageConfig struct {
 	// when TelegramConfig.Enabled is true.
 	TelegramChatsPath string `yaml:"telegram_chats_path"`
 	// ScheduleSQLitePath is a separate SQLite file for scheduled tasks (see
-	// internal/schedule) — kept apart from SQLitePath for the same reason
-	// WebAuthnSQLitePath is: wiping/backing up dialog history shouldn't touch
-	// a household's pending reminders (and vice versa). Only used when
+	// internal/schedule) — kept apart from SQLitePath so that wiping or
+	// restoring dialog history doesn't touch a household's pending reminders
+	// (and vice versa). Only used when
 	// ScheduleConfig.Enabled is true.
 	ScheduleSQLitePath string `yaml:"schedule_sqlite_path"`
 	// KeyringSQLitePath is miranda-auth's keyring database
@@ -195,7 +195,7 @@ type StorageConfig struct {
 	// NotifySQLitePath is a separate SQLite file holding both the
 	// persisted notification feed and registered Web Push subscriptions
 	// (see internal/notify) — kept apart from SQLitePath for the same
-	// isolation reasoning as WebAuthnSQLitePath/ScheduleSQLitePath. Used
+	// isolation reasoning as ScheduleSQLitePath. Used
 	// whenever NotifyConfig.Enabled is true (the browser-push subscription
 	// table exists in this same file regardless of whether
 	// NotifyConfig.WebPush.Enabled is on).

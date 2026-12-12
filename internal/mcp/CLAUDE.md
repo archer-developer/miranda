@@ -13,7 +13,8 @@ whichever of the three behaviors apply:
    real `encryption_key` argument is injected server-side right before
    dispatch, on a local variable only — never mutating the `tc` that
    `history`/`llmtrace` already recorded. Server-wide grant. See
-   `internal/keyring/CLAUDE.md` and `docs/adr/encryption.md`.
+   `docs/adr/encryption.md` (the keyring itself lives in miranda-auth,
+   see `docs/adr/auth-service.md`).
 
 2. **Session-id injection** (`MCPServer.SessionIDTools`): Miranda's
    resolved conversation id is injected under `SessionIDArg()`,

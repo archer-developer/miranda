@@ -1,5 +1,16 @@
 # Data encryption (keyring)
 
+> **Moved (Plan C, Phase 5):** the keyring, WebAuthn PRF plumbing and login
+> sessions now live in the separate miranda-auth service; see
+> [`auth-service.md`](auth-service.md). The design below is unchanged and
+> is what miranda-auth implements, but the `../../internal/keyring`,
+> `../../internal/webauthn` and `../../internal/session` paths it cites are
+> now that repository's `internal/keyring`, `internal/webauthn` and
+> `internal/sessions`. Miranda keeps only the injection side
+> (`Orchestrator.SetKeyProvider` with its miranda-auth client, below), and
+> `storage.keyring_sqlite_path` now points at miranda-auth's `keyring.db`
+> purely so Miranda's backup snapshots it.
+
 Optional per-user encryption of data Miranda's agent loop hands off to
 external tools — today the diary MCP tool
 ([miranda-diary](https://github.com/archer-developer/miranda-diary)), but
@@ -8,9 +19,9 @@ deep-dive; see `../../CLAUDE.md`'s "Data encryption (keyring)" section for a sho
 pointer back here, and `../../README.md`'s "Data encryption" subsection for the
 user-facing config walkthrough.
 
-Always on — no config toggle. Unlike `webauthn.enabled`/`telegram.enabled`
-(deliberate opt-in, since those need a deployment-specific secret/URL to be
-safe to turn on), the keyring itself needs nothing deployment-specific to
+Always on — no config toggle. Unlike miranda-auth's `webauthn.enabled` or
+`telegram.enabled` (deliberate opt-in, since those need a deployment-specific
+secret/URL to be safe to turn on), the keyring itself needs nothing deployment-specific to
 default on safely; what stays opt-in is which MCP servers are trusted to
 receive the unwrapped key (`mcp.servers[].encryption_key_allowed`, below).
 An earlier version gated the whole feature behind `keyring.enabled` — off
@@ -52,7 +63,7 @@ wrapped_password = AES-256-GCM(Argon2id(password, salt), K)
 - **Fallback unlock**: a KDF (Argon2id) over the user's plaintext password,
   which is only ever available transiently during a login POST and is never
   persisted, in any form, anywhere. Critically, this **must never reuse**
-  `config.UserConfig.PasswordHash` (the bcrypt hash `internal/authlocal.Passwords.Verify`
+  the bcrypt `password_hash` (now in miranda-auth's config, which verifies it
   checks logins against, persisted in config) — if an attacker with disk
   access could use that persisted hash to also unlock encrypted data, the
   whole point of a second factor would be defeated. The Argon2id derivation
@@ -168,7 +179,7 @@ memory=64MiB, parallelism=4, keyLen=32`. Deliberately **not** exposed as a
 config knob — this is security-sensitive and easy to misconfigure into
 uselessness (e.g. an admin setting `time=0`), with no real per-deployment
 reason to differ, unlike genuinely deployment-specific settings like
-`webauthn.rp_id`.
+miranda-auth's `webauthn.rp_id`.
 
 ## In-memory cache (`../../internal/keyring/cache.go`)
 
@@ -179,10 +190,11 @@ access, not a live memory-dump attacker), a key staying resident for as
 long as a user is logged in — anywhere, since the same K then becomes
 usable by HA voice/Telegram/scheduled-task turns for that same username,
 not just requests that happen to arrive through the web UI — is an
-accepted risk. Only two things ever clear an entry: explicit logout
-(`Service.Lock`, called from `../../internal/authlocal/authenticator.go`'s `Logout`,
-which `../../internal/webui/auth.go`'s `handleLogout` calls) or a
-process restart. There is deliberately no auto-lock sweep/ticker.
+accepted risk. Only two things ever clear an entry: the logout of the
+user's last key-bearing session (miranda-auth's `POST /v1/logout`, which
+`../../internal/webui/auth.go`'s `handleLogout` relays) or a miranda-auth
+restart. With production's `keys.lock_on_expiry: false` there is no
+auto-lock on expiry.
 
 ## WebAuthn PRF plumbing (`../../internal/webauthn`)
 
@@ -299,13 +311,14 @@ apart on what "permitted" means:
 `Orchestrator.encryptionKeyAllowed[name]` and `Manager.ServerForTool(prefixedName)`
 (factored out of `Call`'s existing prefix-matching loop, reading only the
 server-name order under a read lock rather than the full live-client-map
-copy `Call` itself needs) are what `internal/httpapi.executeTool` reads at
+copy `Call` itself needs) are what `internal/agent_loop`'s `executeTool` reads at
 dispatch time.
 
-## Injection at dispatch time (`../../internal/httpapi/agent_loop.go`)
+## Injection at dispatch time (`../../internal/agent_loop/mcp_dispatch.go`)
 
-`Orchestrator.SetKeyProvider(auth.KeyProvider)` (cmd/miranda passes
-`authlocal.NewKeyProvider(*keyring.Service)`) and
+`Orchestrator.SetKeyProvider(auth.KeyProvider)` (cmd/miranda passes its
+`*authclient.Client`, which asks miranda-auth's `GET /v1/keys/{username}`
+on every call) and
 `Orchestrator.SetEncryptionKeyAllowedServers(map[string]string)` wire the
 feature in, mirroring `SetTelegram`/`SetSchedule`'s post-construction,
 config-gated style. Inside `executeTool`, immediately before the MCP call:
@@ -336,8 +349,9 @@ result, err := o.tools.Call(ctx, tc.Name, callArgs)
 Two behaviors worth calling out explicitly:
 
 - **If the whitelisted tool call fires while the user's key isn't currently
-  unlocked** (never logged into the web UI this process lifetime, or
-  logged out since — there's no auto-lock timer to expire), the call
+  unlocked** (not logged in to the web UI since miranda-auth last
+  started, or the last key-bearing session logged out since — with
+  `keys.lock_on_expiry: false` there's no expiry lock), the call
   proceeds *without* the key argument rather than blocking the turn; the
   external tool decides what that means (e.g. reject, or store
   unencrypted if it supports that).
@@ -377,7 +391,7 @@ this was set). Confirm against that repo directly (or whichever
 encryption-aware server you're wiring in) before assuming the default is
 correct.
 
-The wire encoding itself (`setEncryptionKeyArg`, `../../internal/httpapi/agent_loop.go`)
+The wire encoding itself (`setEncryptionKeyArg`, `../../internal/agent_loop/mcp_dispatch.go`)
 is lowercase hex, 64 characters for a 32-byte key — not configurable per
 server, since it's the encoding the one real consumer's
 `parseEncryptionKey` requires and there's no evidence yet any future
@@ -392,8 +406,8 @@ user's encryption gets turned on there, every call starts failing "must be
 
 | Field | Default | Notes |
 |---|---|---|
-| `storage.keyring_sqlite_path` | `./data/keyring.db` | Back up at least as carefully as `storage.sqlite_path`. |
-| `mcp.servers[].encryption_key_allowed` | `false` | Requires the same server's `url` to start with `https://`, checked at both config-load and connection time. Still independent of `webauthn.enabled` — a deployment can run passkeys without any server marked `encryption_key_allowed`, or vice versa (though PRF-based unlock obviously needs a registered passkey too). |
+| `storage.keyring_sqlite_path` | `./data/keyring.db` | Point it at miranda-auth's `data/keyring.db`: Miranda never opens it, only its backup snapshots it. Back it up at least as carefully as `storage.sqlite_path`. |
+| `mcp.servers[].encryption_key_allowed` | `false` | Requires the same server's `url` to start with `https://`, checked at both config-load and connection time. Still independent of miranda-auth's `webauthn.enabled` — a deployment can run passkeys without any server marked `encryption_key_allowed`, or vice versa (though PRF-based unlock obviously needs a registered passkey too). |
 | `mcp.servers[].encryption_key_arg` | `"encryption_key"` | The tool-call argument name that server's schema actually expects the key under (always sent lowercase hex-encoded, 64 chars for a 32-byte key). Only meaningful alongside `encryption_key_allowed: true`. The `miranda-diary` repo's tools expect `record_encryption_key`, not the default. |
 
 ## Known limitations / open risks
@@ -404,8 +418,8 @@ user's encryption gets turned on there, every call starts failing "must be
   login — worth a UI hint on the profile/security screen ("log in with
   your password once to enable encryption").
 - **No "change password" flow exists anywhere in this codebase today**
-  (passwords are set via `config.yaml`'s `password_hash`/`go run
-  ./cmd/hashpw`, not a web UI flow). Whoever adds one later must hook it to
+  (passwords are set via miranda-auth's `users[].password_hash` and its
+  `hashpw`, not a web UI flow). Whoever adds one later must hook it to
   re-wrap K under the new password-derived key (requires the cache to
   already be warm, same constraint `AddPasskeySlot` has) — otherwise a
   password change silently strands the password slot, and if it was the

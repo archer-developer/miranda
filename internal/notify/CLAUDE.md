@@ -14,7 +14,7 @@ deployment-specific, generated once via `go run ./cmd/miranda vapid-keys`.
 ## Structure
 
 - `Store` (`store.go`) — one SQLite file (`Storage.NotifySQLitePath`,
-  isolated the same way `WebAuthnSQLitePath`/`ScheduleSQLitePath` are)
+  isolated the same way `ScheduleSQLitePath` is)
   holding two tables: `notifications` (the feed) and
   `webpush_subscriptions` (one row per browser, keyed by `endpoint` —
   globally unique per the Push API spec, so a re-subscribe is a plain
@@ -74,7 +74,7 @@ two tools' zones of responsibility don't overlap.
 `/api/notifications*`/`/api/push/*` route. Watch the classic Go footgun here:
 `cmd/miranda`'s `notifyForWebUI` must stay a true nil interface, not a
 nil `*notify.Service` wrapped in one — see that variable's doc comment in
-`main.go`, same reasoning `webauthnSvc`'s already documents.
+`main.go`.
 
 Routes (`notifications.go`), all scoped to `currentUser(r)`, never a
 client-supplied id:

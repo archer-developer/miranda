@@ -79,8 +79,9 @@ type source struct {
 }
 
 // sources lists every SQLite store StorageConfig knows about. A store whose
-// feature is disabled (e.g. WebAuthn.Enabled == false) simply has no file on
-// disk yet and is skipped by Run — this list doesn't need to know which
+// feature is disabled (e.g. schedule.enabled == false) simply has no file on
+// disk yet and is skipped by Run, as is a miranda-auth path (keyring,
+// webauthn) that names no file — this list doesn't need to know which
 // features are currently on, only where each store's file would live.
 func sources(cfg config.StorageConfig) []source {
 	return []source{
