@@ -1,0 +1,123 @@
+/* Miranda — generated from tokens.json */
+:root, [data-theme="light"] {
+  --color-white: #ffffff;
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+  --color-indigo-400: oklch(67.3% 0.182 276.935);
+  --color-indigo-500: oklch(58.5% 0.233 277.117);
+  --color-indigo-600: oklch(51.1% 0.262 276.966);
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-200: oklch(88.5% 0.062 18.334);
+  --color-red-300: oklch(80.8% 0.114 19.571);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-red-600: oklch(57.7% 0.245 27.325);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-900: oklch(39.6% 0.141 25.723);
+  --color-red-950: oklch(25.8% 0.092 26.042);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-500: oklch(76.9% 0.188 70.08);
+  --color-amber-700: oklch(55.5% 0.163 48.998);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-emerald-500: oklch(69.6% 0.17 162.48);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-on-accent: #ffffff;
+  --color-bg: var(--color-slate-50);
+  --color-surface: var(--color-white);
+  --color-surface-2: var(--color-slate-100);
+  --color-border: var(--color-slate-200);
+  --color-border-strong: var(--color-slate-300);
+  --color-text: var(--color-slate-900);
+  --color-text-muted: var(--color-slate-600);
+  --color-text-faint: var(--color-slate-500);
+  --color-accent: var(--color-indigo-500);
+  --color-accent-hover: var(--color-indigo-400);
+  --color-accent-active: var(--color-indigo-600);
+  --color-accent-emphasis: var(--color-indigo-600);
+  --color-danger-bg: var(--color-red-50);
+  --color-danger-border: var(--color-red-200);
+  --color-danger-text: var(--color-red-700);
+  --color-danger-icon: var(--color-red-600);
+  --color-warning-bg: var(--color-amber-500);
+  --color-warning-text: var(--color-amber-700);
+  --color-warning-dot: var(--color-amber-500);
+  --color-success-text: var(--color-emerald-700);
+  --color-success-dot: var(--color-emerald-500);
+  --brand-cyan: #00f0ff;
+  --brand-violet: #7a5cff;
+  --brand-magenta: #ff3ec8;
+  --brand-wordmark-violet: #9b7bff;
+  --brand-plum: #2b1750;
+  --brand-night: #160b2e;
+  --brand-void: #08040f;
+  --shadow-toast: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-drawer: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+[data-theme="dark"] {
+  --color-bg: var(--color-slate-900);
+  --color-surface: var(--color-slate-800);
+  --color-surface-2: var(--color-slate-700);
+  --color-border: var(--color-slate-700);
+  --color-border-strong: var(--color-slate-600);
+  --color-text: var(--color-slate-100);
+  --color-text-muted: var(--color-slate-300);
+  --color-text-faint: var(--color-slate-400);
+  --color-accent: var(--color-indigo-500);
+  --color-accent-hover: var(--color-indigo-400);
+  --color-accent-active: var(--color-indigo-600);
+  --color-accent-emphasis: var(--color-indigo-400);
+  --color-danger-bg: var(--color-red-950);
+  --color-danger-border: var(--color-red-900);
+  --color-danger-text: var(--color-red-300);
+  --color-danger-icon: var(--color-red-400);
+  --color-warning-bg: var(--color-amber-500);
+  --color-warning-text: var(--color-amber-400);
+  --color-warning-dot: var(--color-amber-400);
+  --color-success-text: var(--color-emerald-400);
+  --color-success-dot: var(--color-emerald-400);
+}
+:root {
+  --space-0\.5: 2px;
+  --space-1: 4px;
+  --space-1\.5: 6px;
+  --space-2: 8px;
+  --space-2\.5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+  --size-control: 44px;
+  --size-avatar-header: 28px;
+  --size-brand-icon: 32px;
+  --size-icon: 16px;
+  --size-dot: 8px;
+  --z-header: 40;
+  --z-toast: 50;
+  --z-rotate: 9999;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+.page-title { font-family: var(--font-sans); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; }
+.section-title { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.025em; }
+.wordmark { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.025em; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.body-relaxed { font-family: var(--font-sans); font-size: 14px; line-height: 1.625; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 500; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.caption-strong { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.mono { font-family: var(--font-mono); font-size: 14px; line-height: 1.625; font-weight: 400; }

@@ -1,0 +1,270 @@
+{
+ "v": 3,
+ "layout": "files",
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-12T09:59:32Z"
+ },
+ "title": "Miranda",
+ "namespace": "Miranda",
+ "libraries": [],
+ "sections": {},
+ "groups": [
+  "Logos",
+  "App icons",
+  "Icons"
+ ],
+ "assetGroups": {
+  "Logos": {
+   "name": "Logos",
+   "tile": "l",
+   "order": [
+    "logo.svg",
+    "icon.svg",
+    "logo-alt-big.png"
+   ],
+   "files": {
+    "logo.svg": {
+     "name": "logo.svg",
+     "blob": "352f5518b4713fbcfc500232205360e9",
+     "size": 2891,
+     "type": "image/svg+xml"
+    },
+    "icon.svg": {
+     "name": "icon.svg",
+     "blob": "b0f563195bb887c608bceae5406cd532",
+     "size": 2146,
+     "type": "image/svg+xml"
+    },
+    "logo-alt-big.png": {
+     "name": "logo-alt-big.png",
+     "blob": "a647854741458449e1fa46767c880632",
+     "size": 2666022,
+     "type": "image/png"
+    }
+   }
+  },
+  "App icons": {
+   "name": "App icons",
+   "tile": "m",
+   "order": [
+    "icon-512.png",
+    "icon-maskable-512.png",
+    "apple-touch-icon.png"
+   ],
+   "files": {
+    "icon-512.png": {
+     "name": "icon-512.png",
+     "blob": "304699b3e3cd2fdccb586cca8b3c6d49",
+     "size": 137440,
+     "type": "image/png"
+    },
+    "icon-maskable-512.png": {
+     "name": "icon-maskable-512.png",
+     "blob": "792538ed3fbf35628540788416a5fd07",
+     "size": 89367,
+     "type": "image/png"
+    },
+    "apple-touch-icon.png": {
+     "name": "apple-touch-icon.png",
+     "blob": "db516787f65d339266b049c0e64df856",
+     "size": 25902,
+     "type": "image/png"
+    }
+   }
+  },
+  "Icons": {
+   "name": "Icons",
+   "tile": "xs",
+   "order": [
+    "chat.svg",
+    "history.svg",
+    "memory.svg",
+    "logs.svg",
+    "profile.svg",
+    "chevron-down.svg",
+    "chevron-right.svg",
+    "close.svg",
+    "plus.svg",
+    "check.svg",
+    "copy.svg",
+    "trash.svg",
+    "key.svg",
+    "send.svg",
+    "alert-circle.svg",
+    "inbox.svg",
+    "log-out.svg",
+    "refresh-cw.svg",
+    "eye.svg",
+    "eye-off.svg",
+    "sun.svg",
+    "moon.svg",
+    "paperclip.svg",
+    "download.svg",
+    "bell.svg"
+   ],
+   "files": {
+    "chat.svg": {
+     "name": "chat.svg",
+     "blob": "d9858d980064d1c0cacd0de6d749adc7",
+     "size": 238,
+     "type": "image/svg+xml"
+    },
+    "history.svg": {
+     "name": "history.svg",
+     "blob": "77314ac93eac03c49ccc75be6003228c",
+     "size": 245,
+     "type": "image/svg+xml"
+    },
+    "memory.svg": {
+     "name": "memory.svg",
+     "blob": "a8c04a090f7e107a51ba7ff6d49fcfc0",
+     "size": 226,
+     "type": "image/svg+xml"
+    },
+    "logs.svg": {
+     "name": "logs.svg",
+     "blob": "517f935b084ad9d8c4158dec5dadef1e",
+     "size": 312,
+     "type": "image/svg+xml"
+    },
+    "profile.svg": {
+     "name": "profile.svg",
+     "blob": "3ed5baedfbba4ba6e88654d5c5263e81",
+     "size": 240,
+     "type": "image/svg+xml"
+    },
+    "chevron-down.svg": {
+     "name": "chevron-down.svg",
+     "blob": "b5c0939dec0544784a2319b9e673b809",
+     "size": 204,
+     "type": "image/svg+xml"
+    },
+    "chevron-right.svg": {
+     "name": "chevron-right.svg",
+     "blob": "c9bced5c073a9aa99ef9745a25001974",
+     "size": 204,
+     "type": "image/svg+xml"
+    },
+    "close.svg": {
+     "name": "close.svg",
+     "blob": "a9fc510511fc545b10bc60f334e672f4",
+     "size": 245,
+     "type": "image/svg+xml"
+    },
+    "plus.svg": {
+     "name": "plus.svg",
+     "blob": "501fe7aca3ff565ad356764e33ac8989",
+     "size": 247,
+     "type": "image/svg+xml"
+    },
+    "check.svg": {
+     "name": "check.svg",
+     "blob": "7bb791719d0876dcdfa815bc2c84bd6b",
+     "size": 204,
+     "type": "image/svg+xml"
+    },
+    "copy.svg": {
+     "name": "copy.svg",
+     "blob": "31e430a9add51b86abb260a8d44d40fb",
+     "size": 294,
+     "type": "image/svg+xml"
+    },
+    "trash.svg": {
+     "name": "trash.svg",
+     "blob": "34201dfc52de88e7cf7b78898f11ef9c",
+     "size": 373,
+     "type": "image/svg+xml"
+    },
+    "key.svg": {
+     "name": "key.svg",
+     "blob": "03ebe856b340cc23e061bc843389a537",
+     "size": 287,
+     "type": "image/svg+xml"
+    },
+    "send.svg": {
+     "name": "send.svg",
+     "blob": "54d44557b41dce47996c232e957cb966",
+     "size": 258,
+     "type": "image/svg+xml"
+    },
+    "alert-circle.svg": {
+     "name": "alert-circle.svg",
+     "blob": "486fbb32df976e9323b48e7504562d01",
+     "size": 290,
+     "type": "image/svg+xml"
+    },
+    "inbox.svg": {
+     "name": "inbox.svg",
+     "blob": "9581cd42d8d199adaee1aa92c4afbe9a",
+     "size": 251,
+     "type": "image/svg+xml"
+    },
+    "log-out.svg": {
+     "name": "log-out.svg",
+     "blob": "8ffead5a990841a07873095346336b7b",
+     "size": 307,
+     "type": "image/svg+xml"
+    },
+    "refresh-cw.svg": {
+     "name": "refresh-cw.svg",
+     "blob": "b7c09d6d6746f339f3c8531aee9c57e7",
+     "size": 356,
+     "type": "image/svg+xml"
+    },
+    "eye.svg": {
+     "name": "eye.svg",
+     "blob": "d4b1ff4e8264e0052da6829c2ba963cd",
+     "size": 260,
+     "type": "image/svg+xml"
+    },
+    "eye-off.svg": {
+     "name": "eye-off.svg",
+     "blob": "418a4eb690306bff4d8f0231960ef773",
+     "size": 425,
+     "type": "image/svg+xml"
+    },
+    "sun.svg": {
+     "name": "sun.svg",
+     "blob": "8b7637d20a1663431b2d07c580b57d98",
+     "size": 456,
+     "type": "image/svg+xml"
+    },
+    "moon.svg": {
+     "name": "moon.svg",
+     "blob": "8a784b342fb020847aede630b394d80a",
+     "size": 211,
+     "type": "image/svg+xml"
+    },
+    "paperclip.svg": {
+     "name": "paperclip.svg",
+     "blob": "a9ad68de8247e795d907bc6790bd2d53",
+     "size": 290,
+     "type": "image/svg+xml"
+    },
+    "download.svg": {
+     "name": "download.svg",
+     "blob": "c8ed6c22e8b6ba27b442ec3c8a28d5a0",
+     "size": 309,
+     "type": "image/svg+xml"
+    },
+    "bell.svg": {
+     "name": "bell.svg",
+     "blob": "8b4046494c4cf30bc2e2e2c6aae4b7a5",
+     "size": 266,
+     "type": "image/svg+xml"
+    }
+   }
+  }
+ },
+ "blobs": {},
+ "docs": {
+  "sections": []
+ },
+ "lastChange": {
+  "by": "Claude",
+  "at": "2026-12-12T09:59:32Z",
+  "via": "Claude Code \u00b7 GitHub archer-developer/miranda",
+  "note": "Extracted from internal/webui (input.css tokens, Tailwind markup, brand assets, icons.js)"
+ }
+}
