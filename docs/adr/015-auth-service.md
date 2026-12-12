@@ -4,8 +4,10 @@
 > `../../internal/authclient` (the client), `../../internal/webui` (the
 > relays), `../../cmd/miranda/auth_wiring.go`. The service:
 > [miranda-auth](https://github.com/archer-developer/miranda-auth). Design:
-> the miranda-auth extraction plan and Plans A, B and C in the
-> `miranda-baby-terminal` repository's `docs/plans/`.
+> [ADR 001](001-delegate-auth-to-miranda-auth.md) (decision summary); the
+> extraction plan and Plan A are archived in `miranda-auth/docs/plans/archive/`,
+> Plans B and C in this repo's `docs/plans/archive/` (moved from
+> miranda-baby-terminal on 2026-12-12).
 
 ## Decision
 

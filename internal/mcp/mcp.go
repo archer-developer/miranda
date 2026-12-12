@@ -80,7 +80,7 @@ type toolAlias struct {
 // which kinds Miranda honors, and for which servers, is decided by the
 // agent loop (internal/agent_loop's injectionPlanFor) — a server can never
 // make Miranda send it something its config doesn't allow (an encryption
-// key above all). See docs/adr/medical-card-session-injection.md §6.
+// key above all). See docs/adr/004-medical-card-session-injection.md §6.
 const InjectedKeyword = "x-injected"
 
 // The x-injected kinds Miranda knows.
@@ -138,7 +138,7 @@ type Client interface {
 // so swapping the token on an already-live session isn't safe — each user
 // needing their own identity against an OAuth-gated server instead gets a
 // fully independent session, lazily brought up by EnsureUserSession. See
-// docs/adr/oauth2-layer.md.
+// docs/adr/008-oauth2-layer.md.
 type clientKey struct {
 	server string
 	userID string // "" for a server that isn't OAuth-gated
@@ -372,7 +372,7 @@ func (m *Manager) ToolsForUser(ctx context.Context, userID string) []llm.ToolDef
 // ToolsForServer returns just one server's own tools, prefixed exactly like
 // Tools does — the subset httpapi.Orchestrator's composeTools splices in
 // once that server's group has been loaded via load_tool_group (see
-// docs/adr/lazy-mcp-tool-loading.md). Unlike Tools, it doesn't aggregate
+// docs/adr/007-lazy-mcp-tool-loading.md). Unlike Tools, it doesn't aggregate
 // across every configured server, and unlike ToolsExcluding it names the one
 // server to include rather than every server to skip. Returns nil if name
 // has no currently connected client.
@@ -394,7 +394,7 @@ func (m *Manager) ToolsForServerAndUser(ctx context.Context, name, userID string
 // counterpart to ToolsForServer that composeTools uses to assemble a turn's
 // non-lazy (or already-loaded) tool set without paying for an RPC to a lazy
 // MCP server that hasn't been requested this turn (see
-// docs/adr/lazy-mcp-tool-loading.md).
+// docs/adr/007-lazy-mcp-tool-loading.md).
 func (m *Manager) ToolsExcluding(ctx context.Context, skip map[string]bool) []llm.ToolDef {
 	return m.ToolsExcludingForUser(ctx, skip, "")
 }
@@ -527,7 +527,7 @@ func (m *Manager) InjectedArgs(prefixedName string) map[string]string {
 // ServerAndTool returns which server owns prefixedName (as produced by
 // Tools) and that tool's own, unprefixed name — the extended form of
 // ServerForTool needed by callers (e.g. httpapi.Orchestrator.executeTool's
-// session-id injection, see docs/medical-card-session-injection.md) that
+// session-id injection, see docs/adr/004-medical-card-session-injection.md) that
 // must know the bare tool name, not just its owning server, without
 // duplicating the "<server>_<tool>" convention prefixedToolName already owns
 // as its single source of truth. ServerForTool below also

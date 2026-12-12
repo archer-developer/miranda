@@ -303,7 +303,7 @@ func toolDefNames(defs []llm.ToolDef) []string {
 }
 
 // TestOrchestrator_LazyMCPServerToolsHiddenBehindStub covers
-// docs/adr/lazy-mcp-tool-loading.md §2.6: a server marked Lazy (here via
+// docs/adr/007-lazy-mcp-tool-loading.md §2.6: a server marked Lazy (here via
 // SetLazyMCPServers, mirroring what config.Config.LazyMCPServers/cmd/miranda
 // wires in) contributes only a one-line entry inside the shared
 // load_tool_group stub, not its own real tool schemas, on a turn where the
@@ -356,7 +356,7 @@ func TestOrchestrator_LoadedLazyGroupIsNotFetchedTwice(t *testing.T) {
 }
 
 // TestOrchestrator_LoadToolGroupExpandsRealToolsForRestOfTurn is the
-// end-to-end flow from docs/adr/lazy-mcp-tool-loading.md §5.2: the model
+// end-to-end flow from docs/adr/007-lazy-mcp-tool-loading.md §5.2: the model
 // calls load_tool_group("diary") first, sees diary's real tool on the very
 // next iteration (and the stub itself disappears, since every lazy domain
 // is now loaded), calls the real tool, and gets a normal final reply.
@@ -409,7 +409,7 @@ func TestOrchestrator_LoadToolGroupUnknownGroupReturnsError(t *testing.T) {
 }
 
 // TestOrchestrator_DirectCallToUnloadedLazyToolStillSucceeds guards
-// docs/adr/lazy-mcp-tool-loading.md §3: a model that calls a real, existing
+// docs/adr/007-lazy-mcp-tool-loading.md §3: a model that calls a real, existing
 // tool by name without going through load_tool_group first (e.g. remembered
 // from earlier in a long conversation) must still have that call served —
 // mcp.Manager.Call routes by name, not by whether the name was in the list

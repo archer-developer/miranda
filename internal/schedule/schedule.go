@@ -41,7 +41,7 @@ const (
 // Kind distinguishes a passive reminder (delivered directly at fire time —
 // TTS/Telegram/history, never replayed through the LLM) from an agentic
 // scheduled task (Prompt replayed through Handle so the model can decide
-// what to do). See ../../docs/adr/reminders-vs-scheduled-tasks.md for why
+// what to do). See ../../docs/adr/010-reminders-vs-scheduled-tasks.md for why
 // these were split: a reminder phrased by the model as "напомни..." and
 // then replayed as a live message was indistinguishable from a fresh
 // request to schedule another reminder, causing an infinite reschedule

@@ -243,7 +243,7 @@ func TestOrchestrator_SummarizeIdleSessionsSkipsDistillationWhenAutoSummarizeDis
 // exhausted escalation chain) used to leave the conversation open
 // indefinitely for the next sweep to retry — meaning a persistently broken
 // summarization provider could keep a session (and its sessionId, e.g. the
-// one injected into medical.ask — see docs/adr/medical-card-session-injection.md)
+// one injected into medical.ask — see docs/adr/004-medical-card-session-injection.md)
 // pinned open forever, well past its idle timeout. A distillation failure
 // must be logged and skipped, not retried: the conversation still closes on
 // this same pass, just without a recap.

@@ -42,7 +42,7 @@ import (
 // control.loadedGroups and runAgentLoop calls this again to splice in that
 // server's real tools for the rest of the turn. Called with a control whose
 // loadedGroups is empty/nil on a turn's first iteration (from Handle) — see
-// docs/adr/lazy-mcp-tool-loading.md.
+// docs/adr/007-lazy-mcp-tool-loading.md.
 func (o *Orchestrator) availableTools(ctx context.Context, userID string, control *turnControl) []llm.ToolDef {
 	var tools []llm.ToolDef
 	names := make(map[string]bool)
@@ -409,7 +409,7 @@ func (o *Orchestrator) availableTools(ctx context.Context, userID string, contro
 	// it, since there's no MCP server to mark lazy; six tool schemas
 	// (including two multi-field EventDateTime objects) for a domain that's
 	// relevant to a small minority of turns is exactly the case
-	// docs/adr/lazy-mcp-tool-loading.md's Lazy field targets for MCP
+	// docs/adr/007-lazy-mcp-tool-loading.md's Lazy field targets for MCP
 	// servers like diary/yazio/medical_card.
 	if o.calendarEnabled() {
 		groupDescriptions[googleCalendarProvider] = calendarToolGroupDescription
@@ -436,7 +436,7 @@ func (o *Orchestrator) availableTools(ctx context.Context, userID string, contro
 // group — see availableTools) — one line per domain, drawn from
 // descriptions, so the model can decide which (if any) is worth loading
 // before it ever sees that domain's real tool schemas. See
-// docs/adr/lazy-mcp-tool-loading.md §2.6.
+// docs/adr/007-lazy-mcp-tool-loading.md §2.6.
 func (o *Orchestrator) loadToolGroupStub(pending []string, descriptions map[string]string) llm.ToolDef {
 	sort.Strings(pending) // deterministic order across calls — stable prompt for identical state
 	var desc strings.Builder

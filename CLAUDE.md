@@ -141,7 +141,7 @@ user/assistant messages, end/forget/restore, anomaly reporting — is shared.
   changed stable system prompt, replaying history into the fresh process.
 
 Never add tool logic to either engine — add it to `availableTools`/
-`executeTool` and both get it. See `docs/adr/claude-code-orchestrator.md`.
+`executeTool` and both get it. See `docs/adr/013-claude-code-orchestrator.md`.
 
 ### Response routing
 
@@ -249,13 +249,13 @@ Config flags live on `config.MemoryConfig` unless noted.
 | `forget_conversation` | `ForgetConversationTool` | Delete the current conversation entirely — no summarization, no memory write, `DeleteConversation` removes messages/tool_calls/FTS rows outright. Use for "forget this"/"start over" — nothing from it should persist anywhere. |
 | `speak_reply` | `config.TTSConfig.SpeakReplyTool` | Ask `miranda-tts` to speak the given `text` on a speaker (`device` friendly name, else `tts.default_device`) — non-`ha_assist` sources only; fire-and-forget. |
 | `stop_speech` | `config.TTSConfig.StopSpeechTool` | Ask `miranda-tts` to interrupt speech started by `speak_reply` (and on the default device) — non-`ha_assist` sources only. |
-| `send_notification` | `config.NotifyConfig.SendNotificationTool` | Push a notification to a household member's Miranda app (feed + optional browser push) — the **default** proactive channel. See `internal/notify/CLAUDE.md` and `docs/adr/native-notifications.md`. |
-| `send_telegram` | `config.TelegramConfig.SendMessageTool` | Push a message to a household member's Telegram — only when the user explicitly names Telegram, per its own tool description (see `docs/adr/native-notifications.md`). See `internal/telegram/CLAUDE.md`. |
-| `create_reminder` / `create_scheduled_task` / `list_scheduled_tasks` / `delete_scheduled_task` | `config.ScheduleConfig.Enabled` | Schedule a plain reminder (delivered directly at fire time, never replayed through the LLM) or an agentic prompt (replayed through the agent loop); list/cancel either. See `internal/schedule/CLAUDE.md` and `docs/adr/reminders-vs-scheduled-tasks.md`. |
+| `send_notification` | `config.NotifyConfig.SendNotificationTool` | Push a notification to a household member's Miranda app (feed + optional browser push) — the **default** proactive channel. See `internal/notify/CLAUDE.md` and `docs/adr/011-native-notifications.md`. |
+| `send_telegram` | `config.TelegramConfig.SendMessageTool` | Push a message to a household member's Telegram — only when the user explicitly names Telegram, per its own tool description (see `docs/adr/011-native-notifications.md`). See `internal/telegram/CLAUDE.md`. |
+| `create_reminder` / `create_scheduled_task` / `list_scheduled_tasks` / `delete_scheduled_task` | `config.ScheduleConfig.Enabled` | Schedule a plain reminder (delivered directly at fire time, never replayed through the LLM) or an agentic prompt (replayed through the agent loop); list/cancel either. See `internal/schedule/CLAUDE.md` and `docs/adr/010-reminders-vs-scheduled-tasks.md`. |
 | `web_search` | `config.TavilyConfig.WebSearch.Enabled` | Live web search via Tavily. See `internal/config/CLAUDE.md`. |
 | `web_fetch` | `config.TavilyConfig.WebFetch.Enabled` | Fetch a URL's readable text via Tavily. See `internal/config/CLAUDE.md`. |
-| `oauth_authorize` | `config.OAuthConfig.Enabled` | Start connecting a third-party account (Google Calendar) — sends the user an authorization link. See `docs/adr/oauth2-layer.md`. |
-| `calendar_list_calendars` / `calendar_list_events` / `calendar_freebusy` / `calendar_create_event` / `calendar_update_event` / `calendar_delete_event` | `oauth.providers` includes `google_calendar` | Google Calendar via the plain Calendar API v3 REST endpoints (`internal/calendar`) — deliberately NOT Google's hosted Calendar MCP server, which requires Developer Preview Program enrollment. See `docs/adr/oauth2-layer.md`'s post-implementation update. |
+| `oauth_authorize` | `config.OAuthConfig.Enabled` | Start connecting a third-party account (Google Calendar) — sends the user an authorization link. See `docs/adr/008-oauth2-layer.md`. |
+| `calendar_list_calendars` / `calendar_list_events` / `calendar_freebusy` / `calendar_create_event` / `calendar_update_event` / `calendar_delete_event` | `oauth.providers` includes `google_calendar` | Google Calendar via the plain Calendar API v3 REST endpoints (`internal/calendar`) — deliberately NOT Google's hosted Calendar MCP server, which requires Developer Preview Program enrollment. See `docs/adr/008-oauth2-layer.md`'s post-implementation update. |
 | Escalation tool (name configurable per provider) | `config.LLMProvider.Escalation.Enabled` | Hand a hard turn to that provider's configured target. See `internal/config/CLAUDE.md`. |
 | MCP tools (e.g. `ha_*`) | `config.MCPConfig.Servers[].Enabled` | HA and other MCP-exposed actions. See `internal/mcp/CLAUDE.md`. |
 

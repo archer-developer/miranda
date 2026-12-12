@@ -126,7 +126,7 @@ func (o *Orchestrator) executeTool(ctx context.Context, userID, conversationID, 
 		// already-connected global client. Without this, the model's first
 		// load_tool_group call for such a group would report success while
 		// the very next availableTools() call still saw zero real tools for
-		// it — see docs/adr/oauth2-layer.md.
+		// it — see docs/adr/008-oauth2-layer.md.
 		if ext, ok := o.mcpExtensions[args.Group]; ok && ext.OAuthProvider != "" && o.oauth != nil {
 			authorized, err := o.oauth.HasToken(ctx, userID, ext.OAuthProvider)
 			if err != nil {

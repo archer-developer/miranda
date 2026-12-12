@@ -18,7 +18,7 @@ import (
 // end/forget/restore lifecycle, turn tracking, anomaly reporting and the
 // fallback reply all live in Handle, so switching agent.orchestrator in
 // config changes only how a turn reasons, never what it persists or how a
-// session behaves. See docs/adr/claude-code-orchestrator.md.
+// session behaves. See docs/adr/013-claude-code-orchestrator.md.
 type turnEngine interface {
 	// runTurn returns the final reply text and the name of the provider that
 	// produced it (InputResponse.ProviderUsed). It must fill t.outcome for
@@ -53,7 +53,7 @@ type mirandaEngine struct{ o *Orchestrator }
 
 func (e mirandaEngine) runTurn(ctx context.Context, t engineTurn) (string, string, error) {
 	// Sent as two separate RoleSystem messages, stable first — see
-	// buildSystemPrompt's doc comment and docs/adr/system-prompt-caching.md:
+	// buildSystemPrompt's doc comment and docs/adr/009-system-prompt-caching.md:
 	// anthropic.Provider places its prompt-cache breakpoint on the FIRST
 	// system message specifically so the volatile one (current time,
 	// different on every turn) never defeats reuse of the stable one.

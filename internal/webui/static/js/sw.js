@@ -2,7 +2,7 @@
 // (a registered SW with a fetch event handler is mandatory). No caching
 // strategy is applied: every request is forwarded to the network so the
 // dashboard always shows fresh data. Also handles Web Push delivery (push/
-// notificationclick below) — see docs/adr/native-notifications.md.
+// notificationclick below) — see docs/adr/011-native-notifications.md.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => e.respondWith(fetch(e.request)));

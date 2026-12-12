@@ -38,7 +38,7 @@ func (o *Orchestrator) executeMCPTool(ctx context.Context, userID, conversationI
 	// mutation here is invisible to the caller's copy either way). Keeping
 	// the mutation local-only is what keeps a real key from ever reaching
 	// history's SQLite tables or miranda-llm/llmtrace's llm.log. See
-	// docs/encryption.md.
+	// docs/adr/002-encryption.md.
 
 	// Resolved once and reused by every block below that needs to know
 	// tc.Name's owning server (and, where relevant, its bare tool name, or
@@ -95,7 +95,7 @@ func (o *Orchestrator) executeMCPTool(ctx context.Context, userID, conversationI
 	// id comes from injectionPlanFor — the server's own `x-injected:
 	// conversation_id` schema marker, or config's SessionIDTools — the same
 	// plan hideInjectedArgs used to hide them from the model, so a hidden
-	// argument is always filled. See docs/adr/medical-card-session-injection.md.
+	// argument is always filled. See docs/adr/004-medical-card-session-injection.md.
 	for _, arg := range o.injectionPlanFor(tc.Name).conversationArgs {
 		var setOK bool
 		callArgs, setOK = setSessionIDArg(callArgs, arg, conversationID)
@@ -107,7 +107,7 @@ func (o *Orchestrator) executeMCPTool(ctx context.Context, userID, conversationI
 	// An OAuth-gated server routes to userID's own per-user MCP session
 	// (lazily brought up here if this is the first call this process has
 	// made for this user) rather than the one globally-shared connection
-	// every other server uses — see docs/adr/oauth2-layer.md for why a
+	// every other server uses — see docs/adr/008-oauth2-layer.md for why a
 	// shared connection with a swapped bearer token isn't safe here.
 	var result string
 	var err error
@@ -287,7 +287,7 @@ func setEncryptionKeyArg(args, argName string, key []byte) (result string, ok bo
 
 // setSessionIDArg sets argName to sessionID in args' JSON, unconditionally
 // overwriting any value the model may have set itself — see
-// docs/medical-card-session-injection.md §1 for why the model must never be
+// docs/adr/004-medical-card-session-injection.md §1 for why the model must never be
 // trusted to supply this value on its own. Unlike setEncryptionKeyArg, there
 // is no "strip" branch: sessionID is conversationID, which executeTool's
 // caller (runAgentLoop) only ever receives already resolved (see

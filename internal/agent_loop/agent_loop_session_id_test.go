@@ -63,7 +63,7 @@ func TestExecuteTool_InjectsSessionIDUnderServerConfiguredArgName(t *testing.T) 
 // (not per-server) scoping this mechanism needs: a server allowed for one
 // tool must not have the id injected into a different tool's call, even
 // though both tools live on the same server — see
-// docs/medical-card-session-injection.md §3.
+// docs/adr/004-medical-card-session-injection.md §3.
 func TestExecuteTool_NeverInjectsSessionIDForNonAllowedTool(t *testing.T) {
 	medical := mcptest.New("medical_card", llm.ToolDef{Name: "medical.profile"}).WithResult("medical.profile", "profile data")
 	provider := llmtest.New("local",
@@ -109,7 +109,7 @@ func TestExecuteTool_NeverInjectsSessionIDForNonAllowedServer(t *testing.T) {
 
 // TestExecuteTool_ModelSuppliedSessionIDIsAlwaysOverwritten guards the
 // "never trust the model" property from
-// docs/medical-card-session-injection.md §1 — a model that hallucinates its
+// docs/adr/004-medical-card-session-injection.md §1 — a model that hallucinates its
 // own sessionId value must never see that value reach the wire.
 func TestExecuteTool_ModelSuppliedSessionIDIsAlwaysOverwritten(t *testing.T) {
 	medical := mcptest.New("medical_card", llm.ToolDef{Name: "medical.ask"}).WithResult("medical.ask", "some answer")

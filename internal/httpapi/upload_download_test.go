@@ -171,7 +171,7 @@ func TestHandleDownload_NilAttachStoreFailsClosed(t *testing.T) {
 
 // GET /files/{id} (handleFilesServe) is the new, deliberately unauthenticated
 // route external MCP servers pull an uploaded attachment's bytes from — see
-// docs/file-staging-refactor.md. Distinct from GET /api/files/{file_id}
+// docs/adr/003-file-staging-refactor.md. Distinct from GET /api/files/{file_id}
 // (handleDownload) tested above.
 
 func TestHandleFilesServe_ServesKnownFile(t *testing.T) {

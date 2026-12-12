@@ -7,7 +7,7 @@ not opt-in).
 ## Reminders vs. scheduled tasks (`Kind`)
 
 Every `schedule.Task` is one of two kinds — see
-`docs/adr/reminders-vs-scheduled-tasks.md` for the full rationale:
+`docs/adr/010-reminders-vs-scheduled-tasks.md` for the full rationale:
 
 - **`schedule.KindTask`** (default; every row created before this field
   existed reads back as this) — a free-text agentic instruction. Fired by
@@ -81,7 +81,7 @@ For each due task, behavior branches on `Kind`:
   origins); then, unless the origin was already that default notify branch,
   always additionally best-effort notifies too, so every reminder ends up in
   the feed exactly once regardless of origin. Telegram is **not** auto-CC'd
-  on every firing anymore — see `docs/adr/native-notifications.md` for why
+  on every firing anymore — see `docs/adr/011-native-notifications.md` for why
   this changed from an unconditional Telegram leg to this notify-based one.
   Only the origin-channel leg's failure counts as the firing failing.
 

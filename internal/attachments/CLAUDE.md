@@ -17,7 +17,7 @@ whichever server the model referenced. It failed when the model called a
 reproducing the exact hallucination bug this exists to prevent. Nothing
 short of removing every raw-bytes-accepting tool closes that gap —
 which is what the current design does. See
-**`docs/adr/file-staging-refactor.md`** for the full incident writeup.
+**`docs/adr/003-file-staging-refactor.md`** for the full incident writeup.
 
 **How it works:**
 - `POST /api/upload` (`internal/httpapi/upload.go`) stages the file into
@@ -96,7 +96,7 @@ degrades cleanly: the download chip omits size/name rather than guessing.
 
 **Why `download_file` needs a `file_uri` field:** the sandbox's tool must
 return a full `file_uri`, not just a bare `file_id`, for the URL-matching
-detection above to fire. See `docs/adr/file-staging-refactor.md` §6 for
+detection above to fire. See `docs/adr/003-file-staging-refactor.md` §6 for
 the incident and the exact contract each file-exposing server must follow.
 
 **Config warning vs. hard failure:** `cmd/miranda` fails startup on a

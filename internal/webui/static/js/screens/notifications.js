@@ -4,7 +4,7 @@
 // a persistent nav link. Structurally mirrors history.js's list screen, but
 // every row is always fully rendered — no expand/collapse — since a
 // notification's body is short by construction (see
-// docs/adr/native-notifications.md).
+// docs/adr/011-native-notifications.md).
 //
 // refreshAndMarkRead is exported (not just called from mount) because it's
 // also what app.js calls when a "notification" chat-ws.js event arrives

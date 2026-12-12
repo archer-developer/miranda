@@ -39,7 +39,7 @@ type UploadResponse struct {
 // handleUpload reads a multipart file upload straight into the
 // orchestrator's attachment store — Miranda is the file's canonical host
 // now, it never forwards the bytes anywhere at upload time (see
-// docs/file-staging-refactor.md). processAttachments later turns the
+// docs/adr/003-file-staging-refactor.md). processAttachments later turns the
 // returned file_id into a fileURI under
 // config.FileUploadConfig.PublicBaseURL that any tool needing the bytes
 // fetches for itself via a plain HTTP GET.
@@ -155,7 +155,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	// for inlining into the prompt (images for vision, text for context),
 	// but so GET /files/{id} (handleFilesServe) can serve them to whichever
 	// external tool the model hands the resulting fileURI to (see
-	// docs/file-staging-refactor.md). UserID is bound to the record so
+	// docs/adr/003-file-staging-refactor.md). UserID is bound to the record so
 	// processAttachments rejects a different user's attempt to reference
 	// this file_id.
 	rec := attachments.Record{
@@ -175,7 +175,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 // handleFilesServe serves a locally-staged attachment's raw bytes at
 // GET /files/{id} — the endpoint any external MCP server's tool fetches a
-// fileURI from (see docs/file-staging-refactor.md and
+// fileURI from (see docs/adr/003-file-staging-refactor.md and
 // config.FileUploadConfig.PublicBaseURL). Deliberately unauthenticated,
 // like the audio route miranda-tts serves for media players (the same
 // "a LAN service needs to fetch a Miranda-hosted resource by URL" problem,

@@ -1,6 +1,6 @@
 package agentloop
 
-// Tests for docs/adr/system-prompt-caching.md: the system prompt is split
+// Tests for docs/adr/009-system-prompt-caching.md: the system prompt is split
 // into a stable block (persona, speaker identity, memory) sent first and a
 // volatile block (current time) sent last, and shared/personal memory is
 // read once per conversation rather than on every turn.
@@ -73,7 +73,7 @@ func TestOrchestrator_SystemPromptListsHouseholdRoster(t *testing.T) {
 // TestOrchestrator_MemoryReadOncePerConversation guards conversationMemory:
 // a fact written to disk mid-conversation (simulating a concurrently open,
 // different conversation calling remember_this — see
-// docs/adr/system-prompt-caching.md's accepted cross-conversation staleness
+// docs/adr/009-system-prompt-caching.md's accepted cross-conversation staleness
 // tradeoff) must NOT appear in this conversation's stable system block on a
 // later turn, since it was already cached on the first turn.
 func TestOrchestrator_MemoryReadOncePerConversation(t *testing.T) {

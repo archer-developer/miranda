@@ -32,7 +32,7 @@ import (
 
 // googleCalendarProvider is the oauth.providers name internal/calendar's
 // tools are gated on — matches config.yaml.dist's example and
-// docs/adr/oauth2-layer.md, not a user-configurable setting: there's only
+// docs/adr/008-oauth2-layer.md, not a user-configurable setting: there's only
 // one calendar integration today, so there's nothing to make generic yet
 // (see internal/calendar's own package doc comment for why this bypasses
 // Google's hosted Calendar MCP server entirely).
@@ -67,7 +67,7 @@ const sendTelegramToolName = "send_telegram"
 // through internal/notify — the default channel for any proactive
 // out-of-band message, distinct from sendTelegramToolName which now only
 // fires when the user explicitly names Telegram. See
-// docs/adr/native-notifications.md.
+// docs/adr/011-native-notifications.md.
 const sendNotificationToolName = "send_notification"
 
 const createScheduledTaskToolName = "create_scheduled_task"
@@ -78,7 +78,7 @@ const createScheduledTaskToolName = "create_scheduled_task"
 // replayed through the LLM. Distinct from createScheduledTaskToolName,
 // which is for genuinely agentic prompts the model must re-decide
 // something about at fire time — see
-// docs/adr/reminders-vs-scheduled-tasks.md and internal/schedule.Kind.
+// docs/adr/010-reminders-vs-scheduled-tasks.md and internal/schedule.Kind.
 const createReminderToolName = "create_reminder"
 
 const listScheduledTasksToolName = "list_scheduled_tasks"
@@ -87,12 +87,12 @@ const deleteScheduledTaskToolName = "delete_scheduled_task"
 
 // loadToolGroupToolName is the shared stub tool that stands in for every
 // not-yet-loaded lazy MCP server's real tools — see
-// docs/adr/lazy-mcp-tool-loading.md.
+// docs/adr/007-lazy-mcp-tool-loading.md.
 const loadToolGroupToolName = "load_tool_group"
 
 // oauthAuthorizeToolName is the generic (provider-agnostic) tool that starts
 // a household member's OAuth2 authorization for a third-party MCP server —
-// see docs/adr/oauth2-layer.md.
+// see docs/adr/008-oauth2-layer.md.
 const oauthAuthorizeToolName = "oauth_authorize"
 
 // ReservedToolNames returns every name Miranda's own agent loop can
@@ -342,14 +342,14 @@ type Orchestrator struct {
 	lastSpoke    map[string]time.Time
 	// keys is set via SetKeyProvider; nil means executeTool never injects an
 	// encryption_key argument into any MCP tool call, regardless of
-	// mcpExtensions above — see docs/encryption.md.
+	// mcpExtensions above — see docs/adr/002-encryption.md.
 	keys auth.KeyProvider
 	// filesPublicBaseURL is set via SetFilesPublicBaseURL: the base URL
 	// other backend services (sandbox, medical-card, ...) can reach
 	// Miranda's own GET /files/{id} route through, e.g.
 	// "http://192.168.1.50:8787". processAttachments uses this to build the fileURI
 	// handed to the model for each attachment — see
-	// docs/file-staging-refactor.md. Empty means no URI is ever included
+	// docs/adr/003-file-staging-refactor.md. Empty means no URI is ever included
 	// (file_upload.enabled is false, or public_base_url isn't configured).
 	filesPublicBaseURL string
 	// memoryMu guards memoryCache.
@@ -357,7 +357,7 @@ type Orchestrator struct {
 	// memoryCache holds each open conversation's shared+personal memory
 	// snapshot, read once and reused for the rest of that conversation —
 	// see conversationMemory/clearConversationMemory
-	// (docs/adr/system-prompt-caching.md).
+	// (docs/adr/009-system-prompt-caching.md).
 	memoryCache map[string]cachedMemory
 	// lazyServerDescriptions is set via SetLazyMCPServers: every MCP server
 	// (config.MCPServer.Lazy) whose own real tool schemas are hidden behind
@@ -366,12 +366,12 @@ type Orchestrator struct {
 	// model-facing Description. nil/empty (the default) means every
 	// configured MCP server's tools are included directly on every turn,
 	// exactly as before this feature existed. See
-	// docs/adr/lazy-mcp-tool-loading.md.
+	// docs/adr/007-lazy-mcp-tool-loading.md.
 	lazyServerDescriptions map[string]string
 	// oauth is set via SetOAuth; nil means no MCP server can be OAuth-gated —
 	// the oauth_authorize tool is never offered and executeTool's
 	// OAuthProvider branch (see MCPServerExtension) is always skipped. See
-	// docs/adr/oauth2-layer.md.
+	// docs/adr/008-oauth2-layer.md.
 	oauth *oauth2.Service
 	// oauthReconnect/oauthMaxReconnect/oauthConnectTimeout tune
 	// EnsureUserSession's per-user background reconnect loop — set together
@@ -421,7 +421,7 @@ func (o *Orchestrator) calendarEnabled() bool {
 }
 
 // SetOAuth wires in the optional OAuth2 authorization layer (see
-// internal/oauth2, docs/adr/oauth2-layer.md), mirroring SetKeyProvider/
+// internal/oauth2, docs/adr/008-oauth2-layer.md), mirroring SetKeyProvider/
 // SetSchedule's post-construction style — call once from cmd/miranda, only
 // when config.OAuthConfig.Enabled. Leaving it uncalled (the default) means
 // the oauth_authorize tool is never offered and no MCP server can be
@@ -445,7 +445,7 @@ func (o *Orchestrator) SetTelegram(sender *telegram.Sender, cfg config.TelegramC
 
 // SetNotify wires the native notification feed in — the send_notification
 // tool, and deliverReminder's default delivery channel (see
-// docs/adr/native-notifications.md). Mirrors SetTelegram's shape; leaving
+// docs/adr/011-native-notifications.md). Mirrors SetTelegram's shape; leaving
 // it uncalled means send_notification is never offered and every reminder
 // falls back to whatever deliverReminder does without it (voice/Telegram
 // origins still work, a web/unknown-origin reminder is simply dropped —
@@ -555,7 +555,7 @@ func (o *Orchestrator) Hub() *hub.Hub {
 // with its miranda-auth client. Leaving it
 // uncalled — only ever true in tests that don't need it — means executeTool
 // never injects an encryption_key argument into any MCP tool call, even for
-// a whitelisted, https-only server — see docs/encryption.md. Pass untyped
+// a whitelisted, https-only server — see docs/adr/002-encryption.md. Pass untyped
 // nil, never a nil pointer, to leave it unset.
 func (o *Orchestrator) SetKeyProvider(k auth.KeyProvider) {
 	o.keys = k
@@ -623,7 +623,7 @@ type MCPServerExtension struct {
 	// EncryptionKeyArg is the tool-call argument name executeTool injects a
 	// user's unwrapped master key under — "" means this server may never
 	// receive one, regardless of whether the keyring itself is configured
-	// (see config.MCPServer.EncryptionKeyPermitted). See docs/encryption.md.
+	// (see config.MCPServer.EncryptionKeyPermitted). See docs/adr/002-encryption.md.
 	EncryptionKeyArg string
 	// SessionIDArg/SessionIDTools mirror config.MCPServer.SessionIDArg()/
 	// SessionIDTools: SessionIDArg is "" when no tool on this server should
@@ -632,7 +632,7 @@ type MCPServerExtension struct {
 	// — permission here is scoped per-tool, not per-server, unlike
 	// EncryptionKeyArg, since most tools on a server won't declare a
 	// session-id parameter in their own schema at all. See
-	// docs/medical-card-session-injection.md.
+	// docs/adr/004-medical-card-session-injection.md.
 	SessionIDArg   string
 	SessionIDTools map[string]bool
 	// FilesEndpoint is non-nil when this server opted into the file-URI
@@ -648,7 +648,7 @@ type MCPServerExtension struct {
 	// household member independently — "" (the default) means this server
 	// is unaffected by the OAuth2 layer, and its existing static TokenEnv
 	// bearer token (or no auth at all) behaves exactly as before. See
-	// config.MCPServer.OAuthProvider, docs/adr/oauth2-layer.md.
+	// config.MCPServer.OAuthProvider, docs/adr/008-oauth2-layer.md.
 	OAuthProvider string
 	// MCPServerURL duplicates config.MCPServer.URL for an OAuth-gated server
 	// only, so executeTool can build a fresh per-user mcp.Connect call
@@ -761,7 +761,7 @@ func (o *Orchestrator) Handle(ctx context.Context, req InputRequest) (InputRespo
 	}
 
 	// Read once per conversation, not once per turn — see
-	// conversationMemory's doc comment and docs/adr/system-prompt-caching.md
+	// conversationMemory's doc comment and docs/adr/009-system-prompt-caching.md
 	// for why re-reading on every turn would both hit disk needlessly and
 	// defeat the stable system-prompt block's cacheability below.
 	sharedMem, memContent, err := o.conversationMemory(userID, convID)

@@ -35,7 +35,7 @@
 > не MCP-сессия, а прямой HTTP-вызов Calendar API. См. `internal/calendar`'s
 > собственный doc-comment. Все шесть `calendar_*`-тулов при этом так же
 > скрыты за `load_tool_group`, как MCP-серверы с `lazy: true` (`diary`/
-> `yazio`/`medical_card`) — см. обновление в `docs/adr/lazy-mcp-tool-loading.md`.
+> `yazio`/`medical_card`) — см. обновление в `docs/adr/007-lazy-mcp-tool-loading.md`.
 
 ---
 

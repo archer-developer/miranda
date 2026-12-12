@@ -151,7 +151,7 @@ func TestOrchestrator_OAuthAuthorizeTool_NotOfferedWhenOAuthNotConfigured(t *tes
 }
 
 // TestOrchestrator_LoadToolGroup_OAuthGatedServer_RequiresAuthorizationFirst
-// covers the load_tool_group pre-check (§4.4 of docs/adr/oauth2-layer.md):
+// covers the load_tool_group pre-check (§4.4 of docs/adr/008-oauth2-layer.md):
 // a lazy, OAuth-gated MCP server the user hasn't authorized yet must fail
 // with a clear, model-relayable error instead of silently reporting success
 // on a group with no real tools behind it.

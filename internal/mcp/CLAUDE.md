@@ -13,21 +13,21 @@ whichever of the three behaviors apply:
    real `encryption_key` argument is injected server-side right before
    dispatch, on a local variable only — never mutating the `tc` that
    `history`/`llmtrace` already recorded. Server-wide grant. See
-   `docs/adr/encryption.md` (the keyring itself lives in miranda-auth,
-   see `docs/adr/auth-service.md`).
+   `docs/adr/002-encryption.md` (the keyring itself lives in miranda-auth,
+   see `docs/adr/015-auth-service.md`).
 
 2. **Session-id injection** (`MCPServer.SessionIDTools`): Miranda's
    resolved conversation id is injected under `SessionIDArg()`,
    unconditionally overwriting any value the model supplied, since the model
    must never be trusted to invent this id. Per-tool scope (not server-wide)
    — most tools on a server don't declare a session-id parameter at all.
-   See `docs/adr/medical-card-session-injection.md`.
+   See `docs/adr/004-medical-card-session-injection.md`.
 
 3. **File-download proxying** (`MCPServer.ExposeFiles`): `executeTool`
    scans tool call results from opted-in servers for URLs matching their
    `FilesEndpoint()`, stages an `attachments.Record`, and replaces the raw
    URL with a `GET /api/files/{id}` chip in the UI. See
-   `internal/attachments/CLAUDE.md` and `docs/adr/file-staging-refactor.md`.
+   `internal/attachments/CLAUDE.md` and `docs/adr/003-file-staging-refactor.md`.
 
 ## Tool name resolution: aliases map, with a legacy fallback
 

@@ -472,7 +472,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 		downloadRecordTTL = time.Duration(cfg.FileUpload.DownloadRecordTTLHours) * time.Hour
 
 		// Required for processAttachments to build a fileURI any tool can
-		// pull an upload's bytes from (see docs/file-staging-refactor.md) —
+		// pull an upload's bytes from (see docs/adr/003-file-staging-refactor.md) —
 		// fail fast at startup rather than silently serve broken URIs.
 		if cfg.FileUpload.PublicBaseURL == "" {
 			return fmt.Errorf("main: file_upload.public_base_url is not configured — other services have no way to fetch an uploaded file's bytes")
@@ -486,7 +486,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	// installed; claude_code swaps in headless Claude Code processes that
 	// call Miranda's tools back over a loopback MCP endpoint. The router is
 	// still needed either way — conversation summarization runs through it.
-	// See docs/adr/claude-code-orchestrator.md.
+	// See docs/adr/013-claude-code-orchestrator.md.
 	if cfg.Agent.Orchestrator == config.OrchestratorClaudeCode {
 		if err := orchestrator.EnableClaudeCode(cfg.Agent.ClaudeCode, &redact.Tracer{Next: llmTracer, Redactor: redactor}); err != nil {
 			return fmt.Errorf("main: %w", err)
@@ -812,7 +812,7 @@ func connectMCP(ctx context.Context, servers []config.MCPServer, logger *slog.Lo
 			// — each household member's own per-user session is instead
 			// brought up lazily by agentloop.Orchestrator.executeTool via
 			// mcp.Manager.EnsureUserSession once they've authorized (see
-			// docs/adr/oauth2-layer.md). config.validateOAuthServers already
+			// docs/adr/008-oauth2-layer.md). config.validateOAuthServers already
 			// guarantees such a server is Lazy, so it never appears in a
 			// turn's default tool list before that happens.
 			continue
@@ -998,7 +998,7 @@ func setupNotify(cfg config.NotifyConfig, storageCfg config.StorageConfig, logge
 }
 
 // setupOAuth validates config and wires the optional OAuth2 authorization
-// layer (internal/oauth2, docs/adr/oauth2-layer.md): it opens the encrypted
+// layer (internal/oauth2, docs/adr/008-oauth2-layer.md): it opens the encrypted
 // token store, resolves the server-held master key and every configured
 // provider's client id/secret from the environment, and builds the one
 // oauth2.Service internal/httpapi and internal/mcp both call into. Returns

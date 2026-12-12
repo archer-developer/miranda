@@ -3,7 +3,7 @@
 // endpoints (internal/webui/notifications.go) — used by the profile
 // screen's "Push notifications" toggle. See sw.js for the service worker's
 // own push/notificationclick handlers, and
-// docs/adr/native-notifications.md for the overall design.
+// docs/adr/011-native-notifications.md for the overall design.
 
 // base64urlToBuffer mirrors webauthn.js's own helper exactly — kept as a
 // separate copy rather than a shared import since it's a two-line pure

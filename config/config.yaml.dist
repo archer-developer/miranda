@@ -70,7 +70,7 @@ storage:
   # data encrypted under it, so point this at miranda-auth's real file.
   keyring_sqlite_path: "./data/keyring.db"
   # Separate SQLite file holding encrypted OAuth2 access/refresh tokens
-  # (internal/oauth2, docs/adr/oauth2-layer.md) — one row per (username,
+  # (internal/oauth2, docs/adr/008-oauth2-layer.md) — one row per (username,
   # provider). Only used when oauth.enabled below is true.
   oauth_sqlite_path: "./data/oauth.db"
   # Separate SQLite file holding both the notification feed (see notify:
@@ -228,7 +228,7 @@ agent:
   #                 MCP endpoint. History, memory, sessions and every tool
   #                 behave the same; llm.providers is still needed for
   #                 conversation summarization.
-  # See docs/adr/claude-code-orchestrator.md.
+  # See docs/adr/013-claude-code-orchestrator.md.
   orchestrator: "miranda"
   claude_code:
     # Must be logged in (`claude auth status`) as the OS user Miranda runs as.
@@ -283,7 +283,7 @@ schedule:
   # to call. No deployment-specific secret needed, so this defaults to true.
   enabled: true
 
-# Native notification channel (internal/notify, docs/adr/native-notifications.md)
+# Native notification channel (internal/notify, docs/adr/011-native-notifications.md)
 # — a persisted per-user feed (the web UI's bell icon) that's now the
 # *default* proactive channel: create_reminder/deliverReminder land here
 # instead of auto-CCing Telegram, and the model's send_notification tool
@@ -354,7 +354,7 @@ backup:
   retention_count: 7 # keep the 7 most recent daily archives; 0 = keep all
 
 # Optional generic OAuth2 authorization layer (internal/oauth2,
-# docs/adr/oauth2-layer.md) — off by default, same reasoning as
+# docs/adr/008-oauth2-layer.md) — off by default, same reasoning as
 # telegram above: there's no safe auto-detected public_base_url. Lets
 # household members connect their own third-party account (Google Calendar
 # first) via the oauth_authorize tool + a callback route. The google_calendar
@@ -426,14 +426,14 @@ mcp:
       # list, replacing them with one line inside the shared
       # load_tool_group stub tool — the model calls it to unlock this
       # server's real tools only for turns that actually need them (see
-      # docs/adr/lazy-mcp-tool-loading.md). description is then required —
+      # docs/adr/007-lazy-mcp-tool-loading.md). description is then required —
       # it's what the model reads to decide whether to load this domain.
       lazy: true
       description: "Code execution sandbox (bash/python): calculations, file processing, PDF generation."
     # Example: a diary MCP server (github.com/archer-developer/miranda-diary)
     # that supports per-user encryption — encryption_key_allowed lets
     # executeTool inject the calling user's unwrapped master key (released
-    # by miranda-auth, see docs/adr/encryption.md) as a tool-call argument on every call to *this*
+    # by miranda-auth, see docs/adr/002-encryption.md) as a tool-call argument on every call to *this*
     # server specifically, and only this server; it's rejected at startup
     # (config.validateEncryptionKeyServers) unless url is "https://", since
     # sending real key material over plaintext HTTP would defeat the whole
@@ -454,7 +454,7 @@ mcp:
     # conversation id into calls to *those specific tools only* (unlike
     # encryption_key_allowed above, this is per-tool, not server-wide, since
     # most tools on a server won't declare a session-id parameter at all —
-    # see docs/medical-card-session-injection.md). session_id_arg overrides
+    # see docs/adr/004-medical-card-session-injection.md). session_id_arg overrides
     # the argument name the tool's schema expects it under; left unset, the
     # default "sessionId" is used. expose_files here is the same
     # file-download opt-in as code_exec_sandbox above — medical.get_document
@@ -466,7 +466,7 @@ mcp:
     #   expose_files: true
     #   # session_id_tools is unnecessary for medical-card now: medical.ask
     #   # marks its sessionId `x-injected: conversation_id` itself (see
-    #   # docs/adr/medical-card-session-injection.md §6). Still honored for a
+    #   # docs/adr/004-medical-card-session-injection.md §6). Still honored for a
     #   # server that doesn't declare the marker.
     #   # session_id_tools: ["medical.ask"]
     #   lazy: true
@@ -487,7 +487,7 @@ mcp:
 # public_base_url (e.g. "http://192.168.1.50:8787/files/<id>") rather than
 # pushing the bytes anywhere itself — whichever tool the model calls with
 # that URI is responsible for fetching it over a plain HTTP GET (see
-# docs/file-staging-refactor.md). public_base_url must be reachable by every
+# docs/adr/003-file-staging-refactor.md). public_base_url must be reachable by every
 # service whose tools might need to fetch an uploaded file this way (the
 # sandbox, miranda-medical-card, ...), not just by the browser.
 #
@@ -683,7 +683,7 @@ redact:
 # miranda-auth (a separate service on the same host) verifies passwords and
 # passkeys, holds login sessions and releases encryption keys; Miranda keeps
 # its login page and cookie and relays to it over HTTPS. See
-# docs/adr/auth-service.md.
+# docs/adr/015-auth-service.md.
 auth:
   mode: remote   # the only mode ("local" was removed)
   url: "https://127.0.0.1:8795"         # miranda-auth's http_addr, https only

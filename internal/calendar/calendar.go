@@ -5,7 +5,7 @@
 // enrollment in the Google Workspace Developer Preview Program, while this
 // REST API is generally available and works with the exact same OAuth2
 // access token internal/oauth2 already gets, stores, and refreshes per
-// household member (see docs/adr/oauth2-layer.md). Confirmed working
+// household member (see docs/adr/008-oauth2-layer.md). Confirmed working
 // end-to-end against a real account before this package was written: the
 // same access token that a Calendar MCP tool call rejected with "The caller
 // does not have permission" returns 200 OK against this REST API.

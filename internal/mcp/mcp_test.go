@@ -294,7 +294,7 @@ func TestManager_CheckHealthDoesNotEvictOnBareTimeout(t *testing.T) {
 
 // TestManager_ToolsForServer covers the input composeTools uses to splice a
 // lazy MCP server's real tools back in once the model has called
-// load_tool_group for it — see docs/adr/lazy-mcp-tool-loading.md.
+// load_tool_group for it — see docs/adr/007-lazy-mcp-tool-loading.md.
 func TestManager_ToolsForServer(t *testing.T) {
 	ha := mcptest.New("ha", llm.ToolDef{Name: "get_state"})
 	diary := mcptest.New("diary", llm.ToolDef{Name: "add_entry"})

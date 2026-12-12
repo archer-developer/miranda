@@ -154,7 +154,7 @@ func TestAgentLoop_ToolCallRoundTripIsReplayedOnNextTurnInSameConversation(t *te
 	// The second Chat call (index 1) must have replayed the first turn's
 	// tool-call round trip, not just the plain user/assistant text. The
 	// system prompt is two messages (stable prefix, then volatile current
-	// time — see docs/adr/system-prompt-caching.md), not one.
+	// time — see docs/adr/009-system-prompt-caching.md), not one.
 	require.Len(t, provider.Requests, 3)
 	replayed := provider.Requests[1].Messages
 	require.Len(t, replayed, 5, "system(stable), system(volatile), user, assistant-with-tool-call, tool-result")

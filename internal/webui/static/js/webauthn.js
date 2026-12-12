@@ -39,7 +39,7 @@ function prepareCreationOptions(publicKey) {
 
 // PRF_SALT_B64URL is a fixed, non-secret, application-specific salt for the
 // WebAuthn PRF extension's eval.first input — SHA-256("miranda:master-key:v1"),
-// base64url-encoded (matches docs/adr/encryption.md). It
+// base64url-encoded (matches docs/adr/002-encryption.md). It
 // doesn't need to be secret or per-user: PRF's security comes from the
 // authenticator's own private key material, not this salt, which only
 // domain-separates this specific derivation (like HKDF's "info" parameter).

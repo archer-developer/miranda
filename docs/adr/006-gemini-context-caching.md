@@ -33,14 +33,14 @@ if tools.ContextCaching {
 > onto this field.
 
 Это — тот самый design pass. Мотивация в цифрах: см.
-`../../system-prompt.md` и `docs/adr/lazy-mcp-tool-loading.md §1` — тот же
+`../../system-prompt.md` и `docs/adr/007-lazy-mcp-tool-loading.md §1` — тот же
 разговор из `logs/llm.log`, ~13-18K токенов `promptTokenCount` на **каждом**
 из 5 вызовов за 3 минуты, потому что `default_provider: gemini-lite`
 (`../../config/llm.yaml`) пересылает полный `systemInstruction` + `tools`
 заново на каждый шаг без переиспользования. Anthropic-провайдер (`claude`,
 верхняя ступень эскалации) от этого уже частично защищён —
 `anthropic.go`'s `toAnthropicMessages` ставит `cache_control` breakpoint на
-**первый** system-блок (см. `docs/adr/system-prompt-caching.md` — отдельная,
+**первый** system-блок (см. `docs/adr/009-system-prompt-caching.md` — отдельная,
 уже реализованная правка, разбита на стабильный/волатильный блоки именно
 для того, чтобы этот breakpoint вообще имел смысл) — но это не основной
 путь трафика: `claude` — верхняя ступень эскалации, а не `default_provider`.
@@ -53,7 +53,7 @@ Anthropic-подход (`toAnthropicMessages`) — **мягкий**: breakpoint 
 «всё до сюда — переиспользуй, если совпадёт», а если содержимое разошлось,
 Anthropic просто не находит совпадения и молча считает по полной цене для
 несовпавшего хвоста. Ошибки нет, деградация плавная — на этой мягкости и
-держится `docs/adr/system-prompt-caching.md`'s решение звать `buildSystemPrompt`
+держится `docs/adr/009-system-prompt-caching.md`'s решение звать `buildSystemPrompt`
 каждый ход заново, не думая об инвалидации в явном виде.
 
 `CachedContent` у Gemini — **явный** ресурс: его нужно создать заранее
@@ -64,7 +64,7 @@ Anthropic просто не находит совпадения и молча с
 нет — либо используешь ровно то, что закэшировано, либо не используешь кэш
 вообще для этого запроса.
 
-**После `docs/adr/system-prompt-caching.md` у Miranda уже есть подходящая
+**После `docs/adr/009-system-prompt-caching.md` у Miranda уже есть подходящая
 структура для этого** — `buildSystemPrompt`
 (`../../internal/httpapi/agent_loop.go:439`) возвращает `(stable, volatile
 string)`, `Handle` (`../../internal/httpapi/orchestrator.go:437-449`) шлёт их
@@ -106,14 +106,14 @@ string)`, `Handle` (`../../internal/httpapi/orchestrator.go:437-449`) шлёт �
 `stable`/`volatile` — по-прежнему не имеет на глобальном уровне.
 `SystemInstruction` при этом остаётся как сегодня — всегда пересылается
 заново, инлайн, без кэша (это меньшая часть токенов — после
-`docs/adr/lazy-mcp-tool-loading.md` в списке `Tools` тоже станет меньше на
+`docs/adr/007-lazy-mcp-tool-loading.md` в списке `Tools` тоже станет меньше на
 общем ходу, но именно `SystemInstruction` был и остаётся маленьким по
 сравнению с 66 схемами тулов). Кэширование `stable`-блока per-conversation
 остаётся возможным future-follow-up, если разговоры на практике окажутся
 достаточно длинными, чтобы окупить его собственную стоимость управления —
 не требуется для v1.
 
-Это решение не зависит от `docs/adr/lazy-mcp-tool-loading.md` — работает уже
+Это решение не зависит от `docs/adr/007-lazy-mcp-tool-loading.md` — работает уже
 сегодня, над нынешним статичным списком из 66 тулов (он и так побайтово
 одинаков на каждый вызов). После того, как ленивая загрузка тулов будет
 реализована, кэшируемый набор станет ещё компактнее (baseline + один
@@ -200,7 +200,7 @@ type cachedTools struct {
 // encoding — used both to name/key the cache and to detect when the
 // caller's tool list has drifted from what's currently cached (config
 // reload, MCP server toggled, or — with lazy tool loading, see
-// docs/adr/lazy-mcp-tool-loading.md in the miranda repo — a domain group
+// docs/adr/007-lazy-mcp-tool-loading.md in the miranda repo — a domain group
 // loaded mid-turn) so a stale/mismatched cache is never referenced.
 func hashTools(tools []*genai.Tool) string {
     b, _ := json.Marshal(tools) // field order stable: genai.Tool's own struct field order
@@ -353,7 +353,7 @@ func (p *Provider) usableCache(keyIndex int, hash string) (string, bool) {
 | Часть запроса | Кэшируется? | Почему |
 |---|---|---|
 | `Tools` (схемы тулов) | Да, через `CachedContent`, per-API-key | Побайтово одинаковы для всех пользователей/ходов/разговоров при неизменном конфиге — единственный кандидат, стабильный **глобально**, а не только в рамках одного разговора |
-| `SystemInstruction`, `stable`-часть (персона + спикер + shared/personal память, `docs/adr/system-prompt-caching.md`) | Нет, всегда инлайн | Стабильна только в рамках одного разговора одного пользователя — под явный, все-или-ничего `CachedContent` понадобился бы кэш на каждую (пользователь, разговор, ключ) тройку, а не один глобальный — see §2 |
+| `SystemInstruction`, `stable`-часть (персона + спикер + shared/personal память, `docs/adr/009-system-prompt-caching.md`) | Нет, всегда инлайн | Стабильна только в рамках одного разговора одного пользователя — под явный, все-или-ничего `CachedContent` понадобился бы кэш на каждую (пользователь, разговор, ключ) тройку, а не один глобальный — see §2 |
 | `SystemInstruction`, `volatile`-часть (текущее время) | Нет, всегда инлайн | Меняется на каждый ход разговора — никогда не совпадёт повторно, кэшировать бессмысленно в принципе |
 | `Contents` (история сообщений хода) | Нет, всегда инлайн | По определению разное на каждой итерации — растёт по ходу цикла |
 
@@ -384,7 +384,7 @@ func (p *Provider) usableCache(keyIndex int, hash string) (string, bool) {
 
 ---
 
-## 7. Взаимодействие с `docs/adr/lazy-mcp-tool-loading.md`
+## 7. Взаимодействие с `docs/adr/007-lazy-mcp-tool-loading.md`
 
 Независимые, но взаимоусиливающие изменения:
 

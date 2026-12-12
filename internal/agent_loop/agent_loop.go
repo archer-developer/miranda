@@ -35,7 +35,7 @@ type turnControl struct {
 	// has expanded so far THIS turn — reset implicitly every turn since
 	// turnControl is constructed fresh in Handle. Never persisted to
 	// history/memory: re-collapsing to the compact stub on the next turn is
-	// intentional, not a bug — see docs/adr/lazy-mcp-tool-loading.md §3/§4.
+	// intentional, not a bug — see docs/adr/007-lazy-mcp-tool-loading.md §3/§4.
 	loadedGroups map[string]bool
 	// loadAllGroups makes availableTools treat every lazy group as already
 	// loaded — real schemas up front, no load_tool_group stub. Set by the
@@ -179,7 +179,7 @@ func (o *Orchestrator) runAgentLoop(ctx context.Context, userID, conversationID,
 
 		// A load_tool_group call this iteration means the next call's tool
 		// list must grow to include that server's real schemas — see
-		// availableTools' control param and docs/adr/lazy-mcp-tool-loading.md.
+		// availableTools' control param and docs/adr/007-lazy-mcp-tool-loading.md.
 		// Skipped when nothing changed so an ordinary iteration doesn't pay
 		// for rebuilding the list (which, unlike the built-ins half, may hit
 		// every connected MCP server) on every single turn.

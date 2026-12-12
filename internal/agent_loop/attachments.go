@@ -62,7 +62,7 @@ const (
 //     the web UI regex-matching an exact Russian sentence, which silently
 //     broke (attachment chip disappeared, raw instructional text leaked
 //     into the chat bubble instead) the moment that sentence's wording
-//     changed — see docs/file-staging-refactor.md and
+//     changed — see docs/adr/003-file-staging-refactor.md and
 //     internal/webui/static/js/screens/chat.js's extractFileAttachments.
 //     The outbound direction (a file the model retrieved) is carried the
 //     same way conceptually but never as in-text marker text — see
@@ -157,7 +157,7 @@ func (o *Orchestrator) processAttachments(userID, userText string, atts []Attach
 			// inline, only the marker below. The model must never try to
 			// construct or embed the file's bytes itself in a tool call —
 			// whichever tool it calls should fetch the file from uri on its
-			// own (see docs/file-staging-refactor.md for why this replaced
+			// own (see docs/adr/003-file-staging-refactor.md for why this replaced
 			// an earlier design that routed everything through the
 			// sandbox).
 			appendAttachmentMarker(&sb, rec, o.fileURI(rec.FileID),

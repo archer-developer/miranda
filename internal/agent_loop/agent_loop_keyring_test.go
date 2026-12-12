@@ -59,7 +59,7 @@ func TestExecuteTool_InjectsEncryptionKeyForWhitelistedUnlockedServer(t *testing
 	require.Equal(t, "hello", wireArgs["text"])
 	// Must be lowercase hex, 64 chars for a 32-byte key — what
 	// miranda-diary's parseEncryptionKey actually requires (see
-	// docs/encryption.md); a previous version sent base64 instead, which
+	// docs/adr/002-encryption.md); a previous version sent base64 instead, which
 	// that server silently ignored until encryption was turned on for the
 	// account, then rejected outright.
 	require.Regexp(t, `^[0-9a-f]{64}$`, wireArgs["encryption_key"])
@@ -160,7 +160,7 @@ func TestExecuteTool_NeverMutatesRecordedToolCallArguments(t *testing.T) {
 
 	// ...but what's persisted to history for the assistant's tool-call
 	// message must be exactly the model's original, unmutated arguments —
-	// this is the property docs/encryption.md relies on to guarantee the
+	// this is the property docs/adr/002-encryption.md relies on to guarantee the
 	// key never reaches history's SQLite tables.
 	msgs, err := h.ConversationMessages(context.Background(), resp.ConversationID)
 	require.NoError(t, err)

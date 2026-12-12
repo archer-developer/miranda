@@ -9,7 +9,7 @@
 // internal/httpapi's GET /files/{id} route — Miranda is the canonical host
 // for an uploaded file's bytes, and hands the model a URI under that route
 // rather than pushing the bytes anywhere itself (see
-// docs/file-staging-refactor.md). The one exception is a *download* record
+// docs/adr/003-file-staging-refactor.md). The one exception is a *download* record
 // (set by executeTool, not by an upload, for a file retrieved from some
 // other backend service — the sandbox's download_file tool, or a generic
 // MCP file-URI detection — see Record.RemoteURL) — that one never populates

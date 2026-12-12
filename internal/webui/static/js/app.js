@@ -36,7 +36,7 @@ router.start();
 ws.connect();
 chatWs.connect();
 
-// Live notification delivery — see docs/adr/native-notifications.md.
+// Live notification delivery — see docs/adr/011-native-notifications.md.
 // Orchestrator.notifyUser publishes a ChatEvent{Type: "notification"} on
 // this same per-user chat-ws.js connection every time a notification is
 // created (a fired reminder or the send_notification tool), so no separate

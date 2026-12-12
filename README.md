@@ -572,7 +572,7 @@ mcp:
 
 Only a server explicitly marked `encryption_key_allowed: true` *and*
 reachable over `https://` ever receives the key, injected invisibly into
-that server's own tool calls. See **[`docs/adr/encryption.md`](docs/adr/encryption.md)**
+that server's own tool calls. See **[`docs/adr/002-encryption.md`](docs/adr/002-encryption.md)**
 for the full design, threat model, and known limitations (there's no
 recovery key — losing every passkey and never having logged in with a
 password permanently loses access to anything encrypted this way).
@@ -751,7 +751,7 @@ notification even with no Miranda tab open. Reminders
 default now; Telegram is no longer auto-CC'd on every firing — it only
 fires when a reminder's origin literally was Telegram, or someone
 explicitly asks for Telegram by name. See
-[`docs/adr/native-notifications.md`](docs/adr/native-notifications.md)
+[`docs/adr/011-native-notifications.md`](docs/adr/011-native-notifications.md)
 for the full design.
 
 ```mermaid
@@ -813,7 +813,7 @@ in the server's local time zone.
   conversation) — **never** replayed through the model, so it can't
   reinterpret its own reminder text as a fresh request and reschedule
   itself. See
-  [`docs/adr/reminders-vs-scheduled-tasks.md`](docs/adr/reminders-vs-scheduled-tasks.md)
+  [`docs/adr/010-reminders-vs-scheduled-tasks.md`](docs/adr/010-reminders-vs-scheduled-tasks.md)
   for why this is a separate tool from the one below.
 - **`create_scheduled_task`** — a genuinely agentic prompt, replayed
   through the full agent loop when due, exactly as if the user had just

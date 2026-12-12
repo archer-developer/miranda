@@ -4,7 +4,7 @@
 // household member's phone as a real OS notification even when no Miranda
 // tab is open. It replaces Telegram as the *default* auto-alert channel
 // (reminders, the send_notification tool) — see
-// ../../docs/adr/native-notifications.md for the full rationale; Telegram
+// ../../docs/adr/011-native-notifications.md for the full rationale; Telegram
 // itself is untouched and still used when a user explicitly asks for it.
 //
 // This package knows nothing about internal/hub or internal/agent_loop —

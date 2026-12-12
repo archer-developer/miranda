@@ -45,7 +45,7 @@ const AuthModeRemote = "remote"
 
 // AuthConfig points Miranda at miranda-auth, which verifies logins,
 // validates sessions, manages passkeys and releases encryption keys
-// (docs/adr/auth-service.md).
+// (docs/adr/015-auth-service.md).
 type AuthConfig struct {
 	// Mode must be "remote" (the default). "local" is rejected with a
 	// pointer to the rollback tag instead of being silently ignored.
@@ -256,7 +256,7 @@ type TelegramConfig struct {
 
 // NotifyConfig controls Miranda's own native notification feed (the web
 // UI's bell icon) and the send_notification tool — see
-// docs/adr/native-notifications.md. Unlike WebAuthn/Telegram, the feed
+// docs/adr/011-native-notifications.md. Unlike WebAuthn/Telegram, the feed
 // itself needs no deployment secret or URL, so it's opt-out like
 // ScheduleConfig (Enabled defaults true): every reminder and proactive
 // send_notification call is recorded here regardless of whether browser
@@ -376,7 +376,7 @@ type BackupConfig struct {
 // independent paths sharing this one config block for historical reasons,
 // not because they still share a mechanism: an upload is staged locally
 // (internal/attachments.Store) and served back out over GET /files/{id}
-// under PublicBaseURL (see docs/file-staging-refactor.md); a download
+// under PublicBaseURL (see docs/adr/003-file-staging-refactor.md); a download
 // proxies to whichever MCP server actually hosts the file, via that
 // server's own MCPServer.ExposeFiles opt-in (see
 // Config.FileExposingServers) — every file-serving server, including the
@@ -406,7 +406,7 @@ type FileUploadConfig struct {
 	// PublicBaseURL is the base URL other backend services (the sandbox,
 	// miranda-medical-card, ...) can reach Miranda's own GET /files/{id}
 	// route through — e.g. "http://192.168.1.50:8787". This is what a
-	// tool's own fileUri argument (see docs/file-staging-refactor.md) is
+	// tool's own fileUri argument (see docs/adr/003-file-staging-refactor.md) is
 	// built from: Miranda stages an uploaded attachment's bytes locally
 	// (internal/attachments.Store) and hands the model a URI under this
 	// base, rather than pushing bytes anywhere itself — whichever tool the
@@ -736,7 +736,7 @@ type MCPServer struct {
 	// marking the argument `"x-injected": "conversation_id"` in its tool
 	// schema (mcp.InjectedKeyword), which needs no entry here and is how
 	// miranda-medical-card's medical.ask does it now. See
-	// docs/adr/medical-card-session-injection.md §6.
+	// docs/adr/004-medical-card-session-injection.md §6.
 	SessionIDTools []string `yaml:"session_id_tools,omitempty"`
 	// Lazy opts this server's tools out of every turn's default tool list.
 	// Instead of this server's own real tool schemas, httpapi.Orchestrator's
@@ -746,7 +746,7 @@ type MCPServer struct {
 	// server's Name, for the rest of that turn's tool-call loop. Servers
 	// used on most turns (e.g. ha) should leave this false — the point is to
 	// hide tools that are relevant to a minority of requests, not to add a
-	// round-trip to the common case. See docs/adr/lazy-mcp-tool-loading.md.
+	// round-trip to the common case. See docs/adr/007-lazy-mcp-tool-loading.md.
 	Lazy bool `yaml:"lazy,omitempty"`
 	// Description is the one-line, model-facing summary of what this
 	// server's tools are for — shown inside load_tool_group's own parameter
@@ -756,7 +756,7 @@ type MCPServer struct {
 	// OAuthProvider names the OAuthConfig.Providers entry this server's tool
 	// calls must be authorized against, per household member independently
 	// — each user connects their own account (see internal/oauth2,
-	// docs/adr/oauth2-layer.md), rather than one shared TokenEnv bearer
+	// docs/adr/008-oauth2-layer.md), rather than one shared TokenEnv bearer
 	// token for the whole server. "" (the default) means this server is
 	// unaffected — its existing TokenEnv (or no auth) behaves exactly as
 	// before. Mutually exclusive with TokenEnv, and requires Lazy: true —
@@ -836,7 +836,7 @@ type MCPConfig struct {
 }
 
 // OAuthConfig controls the optional, generic OAuth2 authorization layer
-// (internal/oauth2, docs/adr/oauth2-layer.md) — the oauth_authorize tool,
+// (internal/oauth2, docs/adr/008-oauth2-layer.md) — the oauth_authorize tool,
 // the GET {public_base_url}{callback_path}/{provider} callback route, and
 // every configured Provider. Reusable, unmodified, by any future OAuth2-
 // gated MCP server: adding one entry here plus one
@@ -1063,7 +1063,7 @@ type AgentConfig struct {
 	// through a loopback MCP endpoint). Everything around the loop —
 	// conversation resolution, history, memory, attachments, the
 	// end/forget/restore lifecycle — is shared by both. See
-	// docs/adr/claude-code-orchestrator.md.
+	// docs/adr/013-claude-code-orchestrator.md.
 	Orchestrator string `yaml:"orchestrator"`
 	// ClaudeCode tunes the claude_code orchestrator; ignored otherwise.
 	ClaudeCode ClaudeCodeConfig `yaml:"claude_code"`
@@ -1076,7 +1076,7 @@ const (
 )
 
 // ClaudeCodeConfig configures the claude_code orchestrator — see
-// AgentConfig.Orchestrator and docs/adr/claude-code-orchestrator.md.
+// AgentConfig.Orchestrator and docs/adr/013-claude-code-orchestrator.md.
 type ClaudeCodeConfig struct {
 	// Binary is the Claude Code CLI executable, resolved via $PATH when it
 	// has no slash. It must already be logged in (`claude auth status`) as
@@ -1365,7 +1365,7 @@ func (c *Config) FileExposingServers() (map[string]FileServerEndpoint, error) {
 // own unprefixed Name, to that server's config Description — the input
 // httpapi.Orchestrator.SetLazyMCPServers needs to hide that server's tools
 // behind the shared load_tool_group stub until the model explicitly
-// requests that domain (see docs/adr/lazy-mcp-tool-loading.md). A disabled
+// requests that domain (see docs/adr/007-lazy-mcp-tool-loading.md). A disabled
 // server is never included, mirroring FileExposingServers.
 func (c *Config) LazyMCPServers() map[string]string {
 	out := make(map[string]string)

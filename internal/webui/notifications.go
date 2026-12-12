@@ -38,7 +38,7 @@ func (h *Handler) handleGetNotifications(w http.ResponseWriter, r *http.Request)
 
 // handlePostNotificationsRead marks every one of the logged-in user's
 // currently-unread notifications as read — called when the bell's list
-// screen mounts or reloads (see docs/adr/native-notifications.md: opening/
+// screen mounts or reloads (see docs/adr/011-native-notifications.md: opening/
 // re-rendering the list *is* the read fact).
 func (h *Handler) handlePostNotificationsRead(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)

@@ -36,7 +36,7 @@ type payload struct {
 // Service is the one entry point everything else in Miranda calls to
 // deliver a notification — persisting it (always) and best-effort pushing
 // it to every browser subscription the target user has registered (only
-// when webpush is configured). See ../../docs/adr/native-notifications.md.
+// when webpush is configured). See ../../docs/adr/011-native-notifications.md.
 type Service struct {
 	store   *Store
 	webpush *WebPushConfig // nil = feed-only, no browser push leg

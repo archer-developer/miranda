@@ -13,7 +13,7 @@ import (
 // Server.SetOAuthCallback once built (see cmd/miranda) — leaving it unset
 // (nil, the default) means the route is never registered, the same
 // nil-disables-the-feature convention SetTelegramWebhook/SetUploadHandler
-// use. See docs/adr/oauth2-layer.md.
+// use. See docs/adr/008-oauth2-layer.md.
 type OAuthCallback struct {
 	// PathPrefix is where the provider redirects back to, e.g.
 	// "/oauth/callback" (see config.OAuthConfig.CallbackPath) — the

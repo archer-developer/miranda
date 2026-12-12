@@ -19,7 +19,7 @@ import (
 // prompt itself, the model does, using whatever tools it needs
 // (speak_reply, send_telegram, etc.) at fire time. A schedule.KindReminder
 // row instead goes through deliverReminder and never touches Handle/the LLM
-// at all — see docs/adr/reminders-vs-scheduled-tasks.md for why: a
+// at all — see docs/adr/010-reminders-vs-scheduled-tasks.md for why: a
 // reminder's Prompt is often phrased as "напомни..." by the very nature of
 // what the user asked for, and replaying that back through Handle as a live
 // message caused the model to reinterpret it as a fresh request and
@@ -138,13 +138,13 @@ func (o *Orchestrator) RunScheduledTasks(ctx context.Context, logger *slog.Logge
 // the model to reinterpret e.g. "напомни полить кактус" as a fresh
 // imperative request and call create_reminder/create_scheduled_task again
 // (the infinite reschedule loop this whole split exists to fix — see
-// docs/adr/reminders-vs-scheduled-tasks.md).
+// docs/adr/010-reminders-vs-scheduled-tasks.md).
 //
 // Delivery is: the origin channel first — TTS if created over voice
 // (OriginSource == ha_assist), a direct Telegram send if created via
 // Telegram, otherwise a native notification via internal/notify (the
 // notification feed's bell icon, plus a browser push if configured) — see
-// docs/adr/native-notifications.md for why Telegram is no longer the
+// docs/adr/011-native-notifications.md for why Telegram is no longer the
 // default/always-on leg it used to be: auto-alerts now go through
 // Miranda's own notification channel, and Telegram only fires when a
 // reminder's origin literally was Telegram (replying on the channel it

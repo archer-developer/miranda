@@ -8,7 +8,7 @@
 
 > **Обновление (2026-08-18):** механизм расширен на нативные (не-MCP)
 > домены тулов — `google_calendar` (`internal/calendar`,
-> `../../internal/httpapi/calendar_tools.go`, см. `docs/adr/oauth2-layer.md`)
+> `../../internal/httpapi/calendar_tools.go`, см. `docs/adr/008-oauth2-layer.md`)
 > точно так же скрыт за `load_tool_group`, хотя за ним не стоит никакого
 > `config.MCPServer`. В отличие от MCP-серверов, для которых `lazy` —
 > настраиваемый флаг (`false` по умолчанию), `google_calendar` ленив
@@ -46,7 +46,7 @@ MCP-серверы целиком (`../../internal/mcp/mcp.go`'s `Manager.Tools(
   не понадобились).
 - Основной провайдер (`default_provider: gemini-lite` в `../../config/llm.yaml`,
   наиболее дешёвый/слабый тир) не поддерживает переиспользование этого
-  контекста между вызовами — см. `docs/adr/gemini-context-caching.md` — то
+  контекста между вызовами — см. `docs/adr/006-gemini-context-caching.md` — то
   есть весь этот объём реально гоняется по сети и оплачивается на каждом шаге.
 
 Отдельно от стоимости — это риск качества выбора тула: точность
@@ -226,7 +226,7 @@ if tc.Name == loadToolGroupToolName {
 
 `o.lazyServerDescriptions map[string]string` — заполняется на старте из
 конфига, тем же способом, что и `o.sessionIDAllowed`/`o.encryptionKeyAllowed`
-(см. `docs/medical-card-session-injection.md §2.5` за образцом wiring из
+(см. `docs/adr/004-medical-card-session-injection.md §2.5` за образцом wiring из
 `../../cmd/miranda/main.go` через `orchestrator.SetLazyMCPServers(...)`).
 
 ### 2.6 `availableTools` → `composeTools` — сборка списка с учётом состояния

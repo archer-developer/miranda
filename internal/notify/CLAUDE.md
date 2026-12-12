@@ -3,7 +3,7 @@
 The default proactive-notification channel — a persisted, per-user feed
 (the web UI's bell icon) with an optional Web Push delivery leg layered on
 top. Replaced Telegram's old always-on auto-CC role for reminders; see
-`docs/adr/native-notifications.md` for the full rationale.
+`docs/adr/011-native-notifications.md` for the full rationale.
 
 On by default (`config.NotifyConfig.Enabled`, unlike WebAuthn/Telegram —
 the feed itself needs no deployment secret, same posture as
@@ -45,7 +45,7 @@ live-update connection needed).
 
 ## `deliverReminder`'s channel change
 
-See `docs/adr/native-notifications.md` §2.3 for the exact diff, but in
+See `docs/adr/011-native-notifications.md` §2.3 for the exact diff, but in
 short: the old "always-additionally Telegram, unless origin was already
 Telegram" leg is gone. A web/unknown-origin reminder now notifies through
 this package as its origin-channel delivery (replacing the old silent

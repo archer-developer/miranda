@@ -18,7 +18,7 @@
 - либо модель никогда не передаёт `sessionId` — и вся функциональность сессий медкарты простаивает вхолостую;
 - либо (хуже) модель, увидев параметр в схеме тула, может попытаться придумать правдоподобно выглядящее значение самостоятельно — medical-card's `AskInput.SessionID`'s jsonschema-описание уже прямо просит этого не делать ("never invent or guess a value for this field yourself"), но полагаться на то, что модель всегда послушается инструкции в описании поля, не годится как единственная защита.
 
-Корень проблемы — тот же, что уже был решён для ключа шифрования miranda-diary (см. `miranda-medical-card/docs/file-staging-refactor.md`-style прецедент в этом же репозитории, `encryption.md`): **передача внутреннего идентификатора между Miranda и внешним MCP-сервисом — механическая задача, а не задача, требующая понимания языка**, и её должен делать backend, перехватывая исходящий вызов, а не модель.
+Корень проблемы — тот же, что уже был решён для передачи файлов и ключа шифрования miranda-diary (см. `003-file-staging-refactor.md` и `002-encryption.md` в этом репозитории): **передача внутреннего идентификатора между Miranda и внешним MCP-сервисом — механическая задача, а не задача, требующая понимания языка**, и её должен делать backend, перехватывая исходящий вызов, а не модель.
 
 ---
 
@@ -115,7 +115,7 @@ back apart"). Поэтому первым шагом — расширить `int
 // ServerAndTool returns which server owns prefixedName (as produced by
 // Tools) and that tool's own, unprefixed name — the extended form of
 // ServerForTool needed by callers (e.g. session-id injection, see
-// docs/medical-card-session-injection.md) that must know the bare tool name,
+// docs/adr/004-medical-card-session-injection.md) that must know the bare tool name,
 // not just its owning server.
 func (m *Manager) ServerAndTool(prefixedName string) (server, tool string, ok bool) {
     for _, name := range m.orderSnapshot() {
@@ -169,7 +169,7 @@ type sessionIDServer struct {
 ```go
 // setSessionIDArg sets argName to sessionID in args' JSON, unconditionally
 // overwriting any value the model may have set itself — see
-// docs/medical-card-session-injection.md §1 for why the model must never
+// docs/adr/004-medical-card-session-injection.md §1 for why the model must never
 // be trusted to supply this value on its own.
 func setSessionIDArg(args, argName, sessionID string) (result string, ok bool) {
     m, decodeOK := decodeToolArgs(args)
@@ -204,7 +204,7 @@ func setSessionIDArg(args, argName, sessionID string) (result string, ok bool) {
 
 ## 3. Почему scope — по тулу, а не по серверу
 
-`EncryptionKeyAllowed` — булев флаг на весь сервер, потому что у miranda-diary **каждый** тул работает с зашифрованными записями и ожидает ключ. Это не так для medical-card: `sessionId` объявлен только в схеме `medical.ask` (см. `miranda-medical-card/internal/mcpserver/ask.go`'s `AskInput`) — `medical.profile`, `medical.timeline`, `medical.upload_document` и другие тулы этого же сервера такого поля не ожидают вовсе. Если подставлять `sessionId` в аргументы **любого** вызова к серверу `medical_card` (по образцу `encryptionKeyAllowed`, который смотрит только на имя сервера), каждый вызов любого другого тула этого сервера получит лишнее поле в JSON — и, в зависимости от того, насколько строго MCP SDK на стороне medical-card валидирует схему (`additionalProperties`), это либо будет молча проигнорировано, либо (что как раз и произошло в §2 `file-staging-refactor.md`'s истории про ключ шифрования на другом сервере) сломает вызов ошибкой валидации схемы. Поэтому `SessionIDTools` — явный список имён тулов, а не флаг на весь сервер.
+`EncryptionKeyAllowed` — булев флаг на весь сервер, потому что у miranda-diary **каждый** тул работает с зашифрованными записями и ожидает ключ. Это не так для medical-card: `sessionId` объявлен только в схеме `medical.ask` (см. `miranda-medical-card/internal/mcpserver/ask.go`'s `AskInput`) — `medical.profile`, `medical.timeline`, `medical.upload_document` и другие тулы этого же сервера такого поля не ожидают вовсе. Если подставлять `sessionId` в аргументы **любого** вызова к серверу `medical_card` (по образцу `encryptionKeyAllowed`, который смотрит только на имя сервера), каждый вызов любого другого тула этого сервера получит лишнее поле в JSON — и, в зависимости от того, насколько строго MCP SDK на стороне medical-card валидирует схему (`additionalProperties`), это либо будет молча проигнорировано, либо (что как раз и произошло в §2 `003-file-staging-refactor.md`'s истории про ключ шифрования на другом сервере) сломает вызов ошибкой валидации схемы. Поэтому `SessionIDTools` — явный список имён тулов, а не флаг на весь сервер.
 
 ---
 

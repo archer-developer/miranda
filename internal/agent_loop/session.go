@@ -118,7 +118,7 @@ func (o *Orchestrator) openOrStartConversation(ctx context.Context, userID, sour
 // doc comment (miranda-llm/llm.go) and anthropic.toAnthropicMessages both
 // document the convention this depends on — a provider that caches the
 // system prompt (currently just Anthropic; see
-// docs/adr/system-prompt-caching.md) places its cache breakpoint on the
+// docs/adr/009-system-prompt-caching.md) places its cache breakpoint on the
 // FIRST system block specifically, so the stable block keeps getting reused
 // across turns even though the volatile one, appended after it, differs
 // every single time.
@@ -169,7 +169,7 @@ type cachedMemory struct {
 // to the model through that tool call's own result message, already
 // present in this conversation's own message history — re-reading memory
 // on every turn would only ever pick up a write from a DIFFERENT,
-// concurrently open conversation (see docs/adr/system-prompt-caching.md for
+// concurrently open conversation (see docs/adr/009-system-prompt-caching.md for
 // why that staleness window — bounded by Memory.SessionIdleTimeoutMinutes —
 // is an accepted tradeoff), at the cost of hitting disk, and defeating the
 // stable system-prompt block's cacheability (see buildSystemPrompt), on

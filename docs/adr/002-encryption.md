@@ -1,8 +1,11 @@
 # Data encryption (keyring)
 
+> **Status:** implemented (2026-08-12); keyring moved to miranda-auth
+> (Plan C, Phase 5, 2026-12-12). Companion: [ADR 015](015-auth-service.md).
+>
 > **Moved (Plan C, Phase 5):** the keyring, WebAuthn PRF plumbing and login
 > sessions now live in the separate miranda-auth service; see
-> [`auth-service.md`](auth-service.md). The design below is unchanged and
+> [`015-auth-service.md`](015-auth-service.md). The design below is unchanged and
 > is what miranda-auth implements, but the `../../internal/keyring`,
 > `../../internal/webauthn` and `../../internal/session` paths it cites are
 > now that repository's `internal/keyring`, `internal/webauthn` and

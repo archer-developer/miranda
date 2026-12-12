@@ -48,7 +48,7 @@ const relistTimeout = 2 * time.Second
 const relistGrace = 200 * time.Millisecond
 
 // claudeCodeEngine is the claude_code orchestrator (see turnEngine and
-// docs/adr/claude-code-orchestrator.md): one long-lived headless Claude Code
+// docs/adr/013-claude-code-orchestrator.md): one long-lived headless Claude Code
 // process per user does the reasoning and tool selection, and calls Miranda's
 // own tools back through a loopback MCP endpoint ("Miranda MCP") served by
 // this engine. Every tool call still goes through Orchestrator.executeTool

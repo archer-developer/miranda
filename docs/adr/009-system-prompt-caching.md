@@ -10,7 +10,7 @@
 
 ## 1. Проблема
 
-`docs/adr/gemini-context-caching.md` разбирает кэширование для Gemini, но у
+`docs/adr/006-gemini-context-caching.md` разбирает кэширование для Gemini, но у
 Anthropic (`claude`, верхняя ступень эскалации) `cache_control` **уже
 реализован** — `anthropic.go`'s `toAnthropicMessages` и `buildTools` — и тем
 не менее почти не давал эффекта между репликами одного разговора. Причина —
@@ -191,7 +191,7 @@ Gemini (`gemini/gemini.go`'s `toGeminiContents`) и OpenAI-compat
 (`openaicompat`'s `toOpenAIMessages`) уже устойчивы к нескольким
 `RoleSystem`-сообщениям без изменений — Gemini собирает их в несколько
 `Part` одного `SystemInstruction`, OpenAI-compat просто эмитит несколько
-system-сообщений подряд. `docs/adr/gemini-context-caching.md` по-прежнему
+system-сообщений подряд. `docs/adr/006-gemini-context-caching.md` по-прежнему
 не кэширует `SystemInstruction` вовсе (только `Tools`) — эта работа его не
 затрагивает.
 
@@ -251,7 +251,7 @@ system-сообщений подряд. `docs/adr/gemini-context-caching.md` п�
 ## 5. Что не входит в эту правку
 
 - Сам факт, что `default_provider: gemini-lite` не кэширует ничего из
-  system-текста — см. `docs/adr/gemini-context-caching.md`, отдельная
+  system-текста — см. `docs/adr/006-gemini-context-caching.md`, отдельная
   работа, независимая от этой.
 - Обновление `../../go.mod`'а Miranda на новую ревизию `miranda-llm` после
   того, как правки в `anthropic.go`/`llm.go` закоммичены и запушены в тот

@@ -45,7 +45,7 @@ chat id.
 **This tool's description was narrowed to require an explicit ask**
 ("отправь в Телеграм") since `internal/notify`'s `send_notification`
 became the default proactive channel — see
-`docs/adr/native-notifications.md`. `deliverReminder`
+`docs/adr/011-native-notifications.md`. `deliverReminder`
 (`internal/agent_loop/schedule.go`) also no longer auto-CCs every
 reminder to Telegram; a Telegram-origin reminder still replies through
 Telegram (that's the channel it came from), but nothing else is

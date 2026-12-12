@@ -605,7 +605,7 @@ func TestOrchestrator_RunScheduledTasks_ReminderOriginTelegram_SendsOnce(t *test
 }
 
 // TestOrchestrator_RunScheduledTasks_ReminderOriginWebUI_NotifiesNotTelegram
-// pins down the docs/adr/native-notifications.md behavior change: a
+// pins down the docs/adr/011-native-notifications.md behavior change: a
 // web/unknown-origin reminder now lands in the native notification feed
 // (once — the default branch already calls notifyUser, so the
 // always-additionally-Notify leg must not double it) instead of being

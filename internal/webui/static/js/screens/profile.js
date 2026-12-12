@@ -176,7 +176,7 @@ async function renderCredentials(listEl) {
 }
 
 // mountPush wires the single enable/disable toggle for the browser-push
-// delivery leg (see docs/adr/native-notifications.md) — deliberately no
+// delivery leg (see docs/adr/011-native-notifications.md) — deliberately no
 // per-device management UI (unlike passkeys' list), since the common case
 // is one subscription per device and internal/notify.Store can grow that
 // later without a schema change.
