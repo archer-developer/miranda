@@ -1,0 +1,38 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:var(--color-bg)}
+.cover{position:relative;width:960px;height:288px;overflow:hidden;background:var(--color-bg)}
+svg{position:absolute;inset:0}
+.night{fill:var(--brand-night)}
+[data-theme="dark"] .night{fill:var(--brand-plum)}
+.accent{fill:var(--color-accent)}
+.violet{fill:var(--brand-violet)}
+.cyan{stroke:var(--brand-cyan)}
+.magenta{stroke:var(--brand-magenta)}
+.vline{stroke:var(--brand-violet)}
+.ln{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pill{rx:24px}
+.txt{position:absolute;left:40px;bottom:40px;max-width:440px}
+.name{margin:0;font-family:var(--font-sans);font-size:100px;line-height:.92;font-weight:600;letter-spacing:-0.025em;color:var(--color-text)}
+.tag{margin:16px 0 0;font-family:var(--font-sans);font-size:14px;line-height:20px;color:var(--color-text-muted)}
+</style></head><body>
+<div class="cover">
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+<!--
+ blocks: brand-night slab 400×288 (bleeds top/right/bottom; brand-plum in dark, where night ≈ color-bg), brand-violet disc r48, color-accent pill 48×88 (rx = half width)
+ arrangement: one tall slab with two satellites left of it, all right of x=480
+ pattern: literal motif — the mark's three nested chevrons and its fault-line arc, in brand-cyan / brand-violet / brand-magenta; chosen because the moon-and-chevron mark is the one thing that is specifically Miranda
+ scales: gaps space-4 (16) and space-6 (24), pill radius radius-full (half side), strokes 5/4/3 as in icon.svg
+-->
+<rect class="night" x="560" y="0" width="400" height="288"/>
+<circle class="violet" cx="520" cy="80" r="48"/>
+<rect class="accent pill" x="496" y="160" width="48" height="88"/>
+<polyline class="ln cyan" stroke-width="5" points="660,64 760,144 860,64"/>
+<polyline class="ln vline" stroke-width="4" points="686,104 760,164 834,104"/>
+<polyline class="ln vline" stroke-width="3" points="708,142 760,184 812,142"/>
+<path class="ln magenta" stroke-width="4" d="M600 248 Q 690 214 760 218 Q 846 222 908 152"/>
+</svg>
+<div class="txt"><p class="name">Miranda</p><p class="tag">A personal assistant for home and family.</p></div>
+</div>
+</body></html>

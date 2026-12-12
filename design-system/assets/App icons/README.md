@@ -1,0 +1,1 @@
+PWA and home-screen icons: `icon-512.png` (transparent, round mark), `icon-maskable-512.png` (full-bleed `brand-night` square for Android adaptive masks), `apple-touch-icon.png` (180px, iOS). Use as shipped; don't crop or add a background.
