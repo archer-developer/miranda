@@ -322,9 +322,9 @@ notify:
 #     file copy), each one then checked with PRAGMA integrity_check;
 #   - copies this config/ directory's *.yaml files, and the .env file
 #     Miranda was started with (API keys, OAUTH_MASTER_KEY, ...) — included
-#     deliberately despite being sensitive, since oauth.db/keyring.db are
-#     encrypted under keys that live only in .env and are otherwise useless
-#     without it;
+#     deliberately despite being sensitive, since oauth.db is encrypted
+#     under OAUTH_MASTER_KEY, which lives only in .env, and is otherwise
+#     useless without it;
 # into a single dir/miranda-<UTC timestamp>.tar.gz archive (plus a
 # manifest.json listing what's inside), with the oldest archives beyond
 # retention_count pruned after each successful run.

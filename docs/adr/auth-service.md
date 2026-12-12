@@ -32,12 +32,15 @@ and its own host-only cookie (`miranda_session` here).
   Keys are never cached: every encrypted tool call asks
   `GET /v1/keys/{username}`.
 - **Outages are not logouts.** Any session-check failure other than an
-  inactive session answers `502` and keeps the cookie; the login page
-  renders with the "sign-in service is unavailable" banner (status `502`),
-  a password login redirects to `?error=unavailable`, and an encrypted tool
-  call fails with "сервис авторизации недоступен" instead of running
-  without the key. A cookie checked in the last 60 s keeps working through
-  an outage.
+  inactive session answers `502` and keeps the cookie. The login page
+  shows the "sign-in service is unavailable" banner with status `502` when
+  its own session check or `GET /v1/info` fails, and with status `200`
+  after a password login that failed for any reason but a wrong password
+  or the rate limit was redirected to `?error=unavailable`; a visit
+  without a cookie while `Info` is still cached (60 s) renders the normal
+  page. An encrypted tool call fails with "сервис авторизации недоступен"
+  instead of running without the key. A cookie checked in the last 60 s
+  keeps working through an outage.
 - **Error codes.** Every contract code maps to its `internal/auth` sentinel.
   Codes that mean Miranda itself is misconfigured (`UNAUTHORIZED_CLIENT`,
   `FORBIDDEN`, `BAD_REQUEST`, `NOT_FOUND`) are also `ErrUnavailable` and are
@@ -52,16 +55,27 @@ and its own host-only cookie (`miranda_session` here).
 - **Backups.** `storage.keyring_sqlite_path` and
   `storage.webauthn_sqlite_path` point at miranda-auth's database files;
   Miranda never opens them, its backup snapshots them (`VACUUM INTO`, safe
-  while miranda-auth has them open). Start-up warns when either names no
-  file or one Miranda cannot read. miranda-auth's own `config/config.yaml`
-  and `.env` are not in the archive: the owner keeps a copy off the server.
+  while miranda-auth has them open). Start-up warns (`os.Stat`) when a set
+  path names no file or one Miranda cannot stat (e.g. inside a directory
+  its user may not search): the backup would skip it silently. A file that
+  exists but that Miranda's user cannot read passes that check; the backup
+  then fails loudly at `VACUUM INTO`. miranda-auth's own
+  `config/config.yaml`, `.env` and `data/tls/` certificate are not in the
+  archive (nor is Miranda's copy of that certificate, `auth.ca_cert`): the
+  owner keeps a copy of them off the server. Without the certificate, a
+  restore onto a new host makes miranda-auth generate a new one, and
+  `auth.ca_cert`/`auth.cert_sha256` must be updated to match it.
 
 ## Consequences
 
 - A miranda-auth restart ends every session and locks every user's key
-  (sessions and unlocked keys live in its memory). Until someone logs in to
-  the web UI again, encrypted tools fail in every channel. A Miranda
-  restart locks nothing.
+  (sessions and unlocked keys live in its memory). Until a user logs in to
+  the web UI again, that user's encrypted tool calls, in every channel, go
+  out without the key and an encryption-aware server such as the diary
+  rejects them (only an outage stops the dispatch). Miranda's own 60 s
+  introspection cache can still accept a cookie miranda-auth no longer
+  knows for up to a minute after the restart. A Miranda restart locks
+  nothing.
 - With production's `keys.lock_on_expiry: false` (miranda-auth's built-in
   default is `true`), a key stays unlocked from login until the logout of
   the user's last key-bearing session (also an expired one the reaper,

@@ -912,6 +912,13 @@ its `.env` (the client tokens): keep a copy of both outside the server
 (mode 600, in encrypted storage) and restore them from there. Without them
 the restored databases can't be used.
 
+Nor does it hold miranda-auth's certificate (`data/tls/cert.pem` and
+`key.pem`) or Miranda's copy of it (`auth.ca_cert`). On a new host
+miranda-auth generates a new certificate, and Miranda's `auth.ca_cert` and
+`auth.cert_sha256` stop matching it: keep the certificate with the
+off-server copy of miranda-auth's config and `.env`, or copy the new
+`cert.pem` to Miranda's `auth.ca_cert` path and update `auth.cert_sha256`.
+
 ### Manual backups
 
 `miranda backup` runs one backup cycle and exits, without starting the full

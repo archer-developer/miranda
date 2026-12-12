@@ -76,7 +76,7 @@ func checkAuthUsers(ctx context.Context, authn auth.Authenticator, configured []
 // cannot stat. They point at miranda-auth's databases only so that
 // Miranda's backup snapshots them (decision D8), and the backup skips a
 // source it cannot stat without a word: a typo in the path, or a data
-// directory Miranda's user may not read, would quietly stop backing up the
+// directory Miranda's user may not search, would quietly stop backing up the
 // keyring. Never fatal.
 func warnMissingAuthDatabases(cfg config.Config, logger *slog.Logger) {
 	for _, db := range []struct{ setting, path string }{

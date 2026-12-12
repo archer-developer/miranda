@@ -193,8 +193,10 @@ not just requests that happen to arrive through the web UI — is an
 accepted risk. Only two things ever clear an entry: the logout of the
 user's last key-bearing session (miranda-auth's `POST /v1/logout`, which
 `../../internal/webui/auth.go`'s `handleLogout` relays) or a miranda-auth
-restart. With production's `keys.lock_on_expiry: false` there is no
-auto-lock on expiry.
+restart. That holds with production's `keys.lock_on_expiry: false`, where
+expiry never locks. With miranda-auth's built-in default
+`keys.lock_on_expiry: true`, the expiry of the user's last key-bearing
+session (removed by the reaper, every minute) also locks the key.
 
 ## WebAuthn PRF plumbing (`../../internal/webauthn`)
 
@@ -260,8 +262,7 @@ ceremony errors) must never be treated as the passkey registration itself
 having failed — that already succeeded before the probe ever runs. The
 routes themselves are always registered (all eight `/api/webauthn/*`
 routes, in `../../internal/webui/webui.go`); each request checks
-`auth.Info`'s `WebAuthnEnabled` (the local implementation always has a
-keyring). While passkeys are off they answer `404 WEBAUTHN_DISABLED`, and
+`auth.Info`'s `WebAuthnEnabled` (miranda-auth's `webauthn.enabled`). While passkeys are off they answer `404 WEBAUTHN_DISABLED`, and
 `502` if `Info` itself fails. A probe that fails for any reason
 just makes `registerPasskey()`'s probe call return `false`, same as any
 other soft failure.
