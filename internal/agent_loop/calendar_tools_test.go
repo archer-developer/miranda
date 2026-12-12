@@ -75,7 +75,7 @@ func TestOrchestrator_CalendarTools_NotOfferedWhenProviderIsSomethingElse(t *tes
 func TestOrchestrator_CalendarTools_HiddenBehindLoadToolGroup(t *testing.T) {
 	fakeProvider := llmtest.New("local", llmtest.Response{Text: "Привет!"})
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	_, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "привет"})
@@ -106,7 +106,7 @@ func TestOrchestrator_CalendarTools_AppearAfterLoadToolGroup(t *testing.T) {
 		llmtest.Response{Text: "ok"},
 	)
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 	authorizeTestUser(t, o, "alex")
 
@@ -134,7 +134,7 @@ func TestOrchestrator_CalendarLoadToolGroup_RequiresAuthorizationFirst(t *testin
 		llmtest.Response{Text: "Сначала нужно подключить календарь."},
 	)
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 	// no authorization performed
 
@@ -161,7 +161,7 @@ func TestOrchestrator_CalendarListCalendars_NotConnectedYet(t *testing.T) {
 		llmtest.Response{Text: "Сначала нужно подключить календарь."},
 	)
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "покажи календари"})
@@ -217,7 +217,7 @@ func TestOrchestrator_CalendarListEvents_SucceedsAfterAuthorization(t *testing.T
 		llmtest.Response{Text: "У тебя встреча в 15:00."},
 	)
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 	o.calendar = calendar.NewWithAPIBase(newFakeCalendarAPIServer(t).URL)
 	authorizeTestUser(t, o, "alex")
@@ -240,7 +240,7 @@ func TestOrchestrator_CalendarCreateEvent_Succeeds(t *testing.T) {
 		llmtest.Response{Text: "Записал к стоматологу."},
 	)
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 	o.calendar = calendar.NewWithAPIBase(newFakeCalendarAPIServer(t).URL)
 	authorizeTestUser(t, o, "alex")
@@ -263,7 +263,7 @@ func TestOrchestrator_CalendarCreateEvent_Succeeds(t *testing.T) {
 func TestOrchestrator_CalendarAccessToken_CacheHit(t *testing.T) {
 	fakeProvider := llmtest.New("local", llmtest.Response{Text: "ok"})
 	o, _, _ := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 	authorizeTestUser(t, o, "alex")
 

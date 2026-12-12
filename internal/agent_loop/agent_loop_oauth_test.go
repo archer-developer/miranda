@@ -118,7 +118,7 @@ func TestOrchestrator_OAuthAuthorizeTool_ReturnsLinkAndSendsToTelegram(t *testin
 		llmtest.Response{Text: "Готово, перейди по ссылке."},
 	)
 	o, _, sent := newTestOrchestratorWithOAuth(t, fakeProvider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "подключи google calendar"})

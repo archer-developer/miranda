@@ -10,21 +10,21 @@ import (
 
 func TestNewRegistry_RejectsDuplicateUsername(t *testing.T) {
 	_, err := NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x"},
-		{Username: "alex", PasswordHash: "x"},
+		{Username: "alex"},
+		{Username: "alex"},
 	})
 	require.Error(t, err)
 }
 
 func TestNewRegistry_RejectsEmptyUsername(t *testing.T) {
-	_, err := NewRegistry([]config.UserConfig{{Username: "", PasswordHash: "x"}})
+	_, err := NewRegistry([]config.UserConfig{{Username: ""}})
 	require.Error(t, err)
 }
 
 func TestResolveUserID_MapsHAUserIDToCanonicalUsername(t *testing.T) {
 	r, err := NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", HAUserID: "ha-uuid-alex"},
-		{Username: "anna", PasswordHash: "x", HAUserID: "ha-uuid-anna"},
+		{Username: "alex", HAUserID: "ha-uuid-alex"},
+		{Username: "anna", HAUserID: "ha-uuid-anna"},
 	})
 	require.NoError(t, err)
 
@@ -34,7 +34,7 @@ func TestResolveUserID_MapsHAUserIDToCanonicalUsername(t *testing.T) {
 
 func TestResolveUserID_UnmatchedOrNonHASourcePassesThrough(t *testing.T) {
 	r, err := NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", HAUserID: "ha-uuid-alex"},
+		{Username: "alex", HAUserID: "ha-uuid-alex"},
 	})
 	require.NoError(t, err)
 
@@ -48,7 +48,7 @@ func TestResolveUserID_UnmatchedOrNonHASourcePassesThrough(t *testing.T) {
 
 func TestResolveByTelegramName_MatchesRegardlessOfAtPrefixOrCase(t *testing.T) {
 	r, err := NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", TelegramName: "@AlexTG"},
+		{Username: "alex", TelegramName: "@AlexTG"},
 	})
 	require.NoError(t, err)
 
@@ -69,8 +69,8 @@ func TestResolveByTelegramName_MatchesRegardlessOfAtPrefixOrCase(t *testing.T) {
 
 func TestAll_SortedByUsernameRegardlessOfConfigOrder(t *testing.T) {
 	r, err := NewRegistry([]config.UserConfig{
-		{Username: "sasha", PasswordHash: "x", FullName: "Саша"},
-		{Username: "anna", PasswordHash: "x", FullName: "Аня"},
+		{Username: "sasha", FullName: "Саша"},
+		{Username: "anna", FullName: "Аня"},
 	})
 	require.NoError(t, err)
 
@@ -82,8 +82,8 @@ func TestAll_SortedByUsernameRegardlessOfConfigOrder(t *testing.T) {
 
 func TestResolveByDisplayName_MatchesUsernameOrFullName(t *testing.T) {
 	r, err := NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex Smith"},
-		{Username: "anna", PasswordHash: "x", FullName: "Аня"},
+		{Username: "alex", FullName: "Alex Smith"},
+		{Username: "anna", FullName: "Аня"},
 	})
 	require.NoError(t, err)
 
@@ -109,7 +109,7 @@ func TestEmpty(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, r.Empty())
 
-	r2, err := NewRegistry([]config.UserConfig{{Username: "alex", PasswordHash: "x"}})
+	r2, err := NewRegistry([]config.UserConfig{{Username: "alex"}})
 	require.NoError(t, err)
 	require.False(t, r2.Empty())
 }

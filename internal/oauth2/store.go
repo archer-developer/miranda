@@ -23,9 +23,9 @@ type Token struct {
 }
 
 // Store is a SQLite-backed persistence layer for encrypted OAuth2 tokens,
-// mirroring internal/keyring/store.go's exact Open/migrate/upsert pattern.
-// Kept in its own database file (config.StorageConfig.OAuthSQLitePath) for
-// the same isolation reasoning as keyring's own store: losing it is
+// with the same Open/migrate/upsert pattern as the other stores. Kept in
+// its own database file (config.StorageConfig.OAuthSQLitePath) for the same
+// isolation reasoning as the keyring's own store: losing it is
 // data-loss-equivalent to every household member having to re-authorize
 // every OAuth-gated MCP server.
 type Store struct {
@@ -86,8 +86,8 @@ func (s *Store) migrate(ctx context.Context) error {
 }
 
 // tokenAAD binds a wrapped token field to its own row identity (username,
-// provider, field name) as AES-GCM associated data — same reasoning as
-// internal/keyring's slotAAD: without this, a spliced ciphertext from a
+// provider, field name) as AES-GCM associated data — same reasoning as the
+// keyring's slot AAD (now miranda-auth's): without this, a spliced ciphertext from a
 // different row or field would decrypt undetected given the right key;
 // with AAD bound to identity, Unwrap fails loudly instead.
 func tokenAAD(username, provider, field string) []byte {

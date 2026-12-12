@@ -141,7 +141,7 @@ func TestServer_HandleInput_ResolvesHAUserIDToCanonicalUsername(t *testing.T) {
 	o, historyStore, _ := newTestOrchestrator(t, provider)
 
 	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", HAUserID: "ha-uuid-alex"},
+		{Username: "alex", HAUserID: "ha-uuid-alex"},
 	})
 	require.NoError(t, err)
 
@@ -174,7 +174,7 @@ func TestServer_HandleInput_SessionCookieGrantsAccessAndSetsIdentity(t *testing.
 	provider := llmtest.New("local", llmtest.Response{Text: "hello"})
 	o, historyStore, _ := newTestOrchestrator(t, provider)
 
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}})
 	require.NoError(t, err)
 	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("anna")
@@ -212,7 +212,7 @@ func TestServer_HandleInput_SessionCookieIdentityWinsEvenWithOpenBearerAuth(t *t
 	provider := llmtest.New("local", llmtest.Response{Text: "hello"})
 	o, historyStore, _ := newTestOrchestrator(t, provider)
 
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "archer", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "archer"}})
 	require.NoError(t, err)
 	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("archer")
@@ -253,7 +253,7 @@ func TestServer_HandleInput_MemoryAndConversationShareSameKeyAcrossChannels(t *t
 	o, historyStore, memoryStore := newTestOrchestrator(t, provider)
 
 	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "archer", PasswordHash: "x", HAUserID: "ha-raw-archer"},
+		{Username: "archer", HAUserID: "ha-raw-archer"},
 	})
 	require.NoError(t, err)
 	sessions := newAuthServer(t, time.Hour)

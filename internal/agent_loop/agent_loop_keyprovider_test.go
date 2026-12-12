@@ -25,8 +25,7 @@ func (s *stubKeyProvider) Get(context.Context, string) ([]byte, error) {
 }
 
 // An unreachable auth service must fail an encrypted tool call outright,
-// never dispatch it without the key (extraction plan §4.4). The local
-// KeyProvider never returns such an error; Plan C's remote one can.
+// never dispatch it without the key (extraction plan §4.4).
 func TestExecuteTool_KeyServiceUnavailableFailsTheCall(t *testing.T) {
 	for _, keyErr := range []error{auth.ErrUnavailable, auth.Wrap(auth.ErrInternal, nil)} {
 		diary := mcptest.New("diary", llm.ToolDef{Name: "add_entry"}).WithResult("add_entry", "ok")

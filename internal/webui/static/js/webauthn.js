@@ -6,7 +6,7 @@
 // login method" hint (see LOGIN_METHOD_KEY below) that login.js uses to
 // decide which method to lead with.
 //
-// The server's JSON (github.com/go-webauthn/webauthn/protocol) encodes byte
+// The server's JSON (miranda-auth's WebAuthn options, relayed) encodes byte
 // fields — challenge, user.id, credential ids — as base64url strings;
 // navigator.credentials.create()/get() need real ArrayBuffers instead, and
 // the reverse conversion applies to what they return. These are the only
@@ -39,7 +39,7 @@ function prepareCreationOptions(publicKey) {
 
 // PRF_SALT_B64URL is a fixed, non-secret, application-specific salt for the
 // WebAuthn PRF extension's eval.first input — SHA-256("miranda:master-key:v1"),
-// base64url-encoded (matches internal/keyring's docs/encryption.md). It
+// base64url-encoded (matches docs/adr/encryption.md). It
 // doesn't need to be secret or per-user: PRF's security comes from the
 // authenticator's own private key material, not this salt, which only
 // domain-separates this specific derivation (like HKDF's "info" parameter).
@@ -56,15 +56,15 @@ function prepareRequestOptions(publicKey) {
   }
   // Requested on every assertion (login and the post-registration PRF
   // probe below) — harmless no-op when the authenticator/browser doesn't
-  // support PRF, or when internal/keyring isn't enabled server-side (the
-  // output just goes unused in that case).
+  // support PRF (the output then just goes unused).
   publicKey.extensions = { ...(publicKey.extensions || {}), prf: { eval: { first: base64urlToBuffer(PRF_SALT_B64URL) } } };
   return publicKey;
 }
 
-// credentialToJSON mirrors the shape internal/webauthn's Service expects on
-// finish — the same PublicKeyCredential JSON shape the WebAuthn spec itself
-// defines, whether this came from create() (registration) or get() (login).
+// credentialToJSON mirrors the shape miranda-auth expects on finish
+// (relayed by internal/webui/webauthn.go) — the same PublicKeyCredential
+// JSON shape the WebAuthn spec itself defines, whether this came from
+// create() (registration) or get() (login).
 function credentialToJSON(credential) {
   const response = credential.response;
   const extensionResults = credential.getClientExtensionResults ? credential.getClientExtensionResults() : {};
@@ -106,7 +106,7 @@ function credentialToJSON(credential) {
 
 /** Whether this browser/context supports WebAuthn at all — false on any
  * insecure (non-HTTPS, non-localhost) origin, which is exactly when the
- * passkey UI must stay hidden (see config.WebAuthnConfig's doc comment). */
+ * passkey UI must stay hidden. */
 export function isSupported() {
   return typeof window.PublicKeyCredential !== "undefined";
 }
@@ -172,8 +172,8 @@ export function forgetPasskeyLogin() {
 }
 
 /** Runs the follow-up assertion ceremony that captures a just-registered
- * credential's PRF output for internal/keyring (see
- * internal/webauthn.Service.BeginKeyProbe's doc comment for why
+ * credential's PRF output for the keyring (see
+ * handleWebAuthnRegisterProbeBegin in internal/webui/webauthn.go for why
  * registration alone can't reliably return it) — called by registerPasskey
  * immediately after registration succeeds. Deliberately fails soft: any
  * error here (no keyring configured server-side, the authenticator doesn't

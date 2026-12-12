@@ -149,8 +149,8 @@ func staticAssetVersion(fsys fs.FS) (string, error) {
 //
 // New never calls the auth backend, so an auth outage while Miranda starts
 // doesn't stop the web UI. Whether passkeys are on is asked per request
-// (authn.Info): with passkeys disabled (config.WebAuthnConfig.Enabled
-// false, the default) the eight /api/webauthn/* routes answer 404
+// (authn.Info): with passkeys disabled (miranda-auth's webauthn.enabled
+// false) the eight /api/webauthn/* routes answer 404
 // WEBAUTHN_DISABLED and the templates hide the passkey UI; when Info fails
 // they answer 502.
 func New(h History, mem Memory, turns TurnTracker, notifySvc Notify, authn auth.Authenticator, sessions auth.SessionValidator, passkeys auth.PasskeyService, usersRegistry *users.Registry, defaultLanguage, avatarsDir string, logger *slog.Logger) (*Handler, error) {
@@ -237,7 +237,7 @@ func New(h History, mem Memory, turns TurnTracker, notifySvc Notify, authn auth.
 	// passkey from the profile screen); login is of course the one pair
 	// that must be reachable while unauthenticated — it *is* a login
 	// mechanism. The probe pair is the PRF-capture follow-up ceremony (see
-	// internal/webauthn.Service.BeginKeyProbe). Every route is registered
+	// handleWebAuthnRegisterProbeBegin). Every route is registered
 	// always and gated per request by requirePasskeys (auth Info).
 	passkeyAPI := func(next http.HandlerFunc) http.Handler {
 		return handler.requirePasskeys(handler.requireAuthAPI(next))

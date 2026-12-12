@@ -6,8 +6,8 @@ import (
 	"os"
 )
 
-// masterKeySize is 32 bytes (AES-256), matching internal/keyring's own
-// master key size.
+// masterKeySize is 32 bytes (AES-256), the same size as a user's master
+// key in miranda-auth's keyring.
 const masterKeySize = 32
 
 // LoadMasterKey reads a base64-standard-encoded 32-byte AES-256 key from the

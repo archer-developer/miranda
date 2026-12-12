@@ -69,11 +69,6 @@ const scheduleSweepInterval = time.Minute
 // due-task checks do, so this runs far less often (see sweepAnomalies).
 const anomalySweepInterval = time.Hour
 
-// webauthnCeremonyTTL bounds how long a pending passkey registration/login
-// ceremony (the gap between its begin and finish HTTP calls) stays valid —
-// comfortably above the WebAuthn library's own ~60s ceremony timeout.
-const webauthnCeremonyTTL = 2 * time.Minute
-
 // mcpConnectTimeout bounds a single MCP connection attempt (the initial
 // handshake), so a server that accepts the TCP connection but never answers
 // "initialize" can't hang mcp.Manager.KeepConnected's retry loop forever.
@@ -277,9 +272,9 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	// format-rule name fails the boot rather than surfacing on the first
 	// message that would have been masked. A nil redactor (redaction turned
 	// off) is a working pass-through, so every SetRedactor call below is
-	// unconditional. Note this is the *opposite* of the webauthnSvc case
-	// in auth_wiring.go's buildLocalAuth: there a nil pointer in an interface is a footgun, here it
-	// is the intended design — (*redact.Redactor).Redact has a nil-receiver
+	// unconditional. Note this is the *opposite* of the notifyForWebUI case
+	// further down: there a nil pointer in an interface is a footgun, here
+	// it is the intended design — (*redact.Redactor).Redact has a nil-receiver
 	// path, so the non-nil interface wrapping a nil pointer behaves exactly
 	// as a disabled redactor should.
 	redactor, err := redact.New(redact.Config(cfg.Redact))
@@ -353,19 +348,16 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 	if usersRegistry.Empty() {
 		logger.Warn("no users configured — the web UI is unreachable until config.yaml lists at least one account under `users:`")
 	}
-	warnUnusedPasswordHashes(cfg, logger)
 	warnMissingAuthDatabases(cfg, logger)
 
-	// auth.mode picks who verifies logins, validates sessions, manages
-	// passkeys and releases keys: in-process (local) or miranda-auth
-	// (remote, one authclient.Client for all four interfaces, so the
-	// Authenticator and SessionValidator share one introspection cache and
-	// Logout evicts from it — see internal/auth's package doc).
-	authStack, closeAuth, err := buildAuth(cfg, usersRegistry, logger)
+	// miranda-auth verifies logins, validates sessions, manages passkeys
+	// and releases keys: one authclient.Client for all four interfaces, so
+	// the Authenticator and SessionValidator share one introspection cache
+	// and Logout evicts from it (see internal/auth's package doc).
+	authStack, err := buildAuth(cfg.Auth, os.Getenv, logger)
 	if err != nil {
 		return err
 	}
-	defer closeAuth()
 	checkAuthUsers(ctx, authStack.authn, cfg.Users, logger)
 
 	tgClient, tgChats, tgSecret, err := setupTelegram(cfg.Telegram, cfg.Storage, logger)
@@ -386,8 +378,7 @@ func run(cfg config.Config, logger *slog.Logger, eventHub *hub.Hub, configDir st
 		return err
 	}
 	// notifyForWebUI stays a true nil interface (not a nil *notify.Service)
-	// when disabled — same footgun webauthnSvc's doc comment in
-	// auth_wiring.go explains: assigning a nil *notify.Service to a webui.Notify variable
+	// when disabled: assigning a nil *notify.Service to a webui.Notify variable
 	// directly would produce a non-nil interface wrapping a nil pointer,
 	// and webui.New's "notifySvc != nil" check to skip registering
 	// /api/notifications and /api/push/* would then never see it as nil.
@@ -1014,8 +1005,7 @@ func setupNotify(cfg config.NotifyConfig, storageCfg config.StorageConfig, logge
 // a nil Store/Service when cfg.Enabled is false — callers gate all other
 // OAuth2 wiring on that same flag rather than a nil check, mirroring
 // setupTelegram's shape. The Store is returned separately (rather than only
-// the Service) so run() can defer closing it, the same reason keyring.Open's
-// result is kept in run() directly instead of behind a similar helper.
+// the Service) so run() can defer closing it.
 func setupOAuth(cfg config.OAuthConfig, storageCfg config.StorageConfig, logger *slog.Logger) (*oauth2.Store, *oauth2.Service, error) {
 	if !cfg.Enabled {
 		return nil, nil, nil

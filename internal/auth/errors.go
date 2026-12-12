@@ -8,8 +8,7 @@ import (
 
 // One sentinel per miranda-auth error code (extraction plan §4.2), plus
 // ErrUnavailable for transport failures, which have no code. Callers test
-// them with errors.Is. An implementation that has no counterpart for a code
-// (the local one has no rate limit, for example) simply never returns it.
+// them with errors.Is.
 var (
 	ErrUnauthorizedClient = errors.New("auth: client not authorized")                  // UNAUTHORIZED_CLIENT
 	ErrForbidden          = errors.New("auth: forbidden for this client")              // FORBIDDEN

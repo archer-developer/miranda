@@ -6,8 +6,7 @@ import (
 )
 
 // Cache holds each user's currently-valid access token in memory only, for
-// the current process's lifetime — mirrors internal/keyring/cache.go's
-// in-memory-only shape. Unlike keyring's Cache (which has no expiry
+// the current process's lifetime. Unlike a keyring cache (no expiry
 // concept at all, since a master key doesn't expire), Get here treats an
 // expired entry the same as a missing one: callers must never be handed a
 // token the provider will reject.

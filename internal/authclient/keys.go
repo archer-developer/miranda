@@ -12,7 +12,7 @@ import (
 
 var _ auth.KeyProvider = (*Client)(nil)
 
-// keySize is a master key's length (internal/keyring: AES-256).
+// keySize is a master key's length (AES-256, miranda-auth's keyring).
 const keySize = 32
 
 // Get implements auth.KeyProvider: GET /v1/keys/{username}, on every call

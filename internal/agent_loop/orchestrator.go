@@ -551,8 +551,8 @@ func (o *Orchestrator) Hub() *hub.Hub {
 
 // SetKeyProvider wires in where per-user data-encryption keys come from
 // (internal/auth.KeyProvider), mirroring SetTelegram/SetSchedule's
-// post-construction style — cmd/miranda always calls this once at startup,
-// since the keyring has no config toggle (see internal/keyring). Leaving it
+// post-construction style — cmd/miranda always calls this once at startup
+// with its miranda-auth client. Leaving it
 // uncalled — only ever true in tests that don't need it — means executeTool
 // never injects an encryption_key argument into any MCP tool call, even for
 // a whitelisted, https-only server — see docs/encryption.md. Pass untyped

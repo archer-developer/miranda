@@ -4,7 +4,7 @@
 // Calendar first, more later) can be wired in by adding one Provider entry
 // and one config.MCPServer.OAuthProvider reference — no new Go code per
 // provider. See docs/adr/oauth2-layer.md for the full design and the two
-// deliberate divergences from internal/keyring's per-user model: tokens are
+// deliberate divergences from the per-user keyring model: tokens are
 // encrypted under a server-held master key (not gated on keyring unlock, so
 // background refresh and scheduled tasks keep working), and MCP sessions are
 // multiplexed per (server, user) rather than sharing one connection with a

@@ -38,8 +38,8 @@ export function connectReconnecting(url, handlers) {
       const delay = reconnectDelay;
       reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
       handlers.onClose?.({ upSecs, code: event.code, reason: event.reason, wasClean: event.wasClean, nextDelayMs: delay });
-      // A server-side session that died (e.g. a process restart wiping
-      // internal/session.Store — see auth-fetch.js) makes every future
+      // A server-side session that died (e.g. a miranda-auth restart ending
+      // every session — see auth-fetch.js) makes every future
       // Upgrade request here get rejected before the WS handshake even
       // completes, which the browser exposes to us as nothing more than an
       // opaque, reason-less close (code 1006, no `reason` — WebSocket

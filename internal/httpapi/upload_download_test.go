@@ -50,7 +50,7 @@ func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *aut
 }
 
 func TestHandleDownload_SessionCookieRejectsAnotherUsersFile(t *testing.T) {
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}, {Username: "archer", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}, {Username: "archer"}})
 	require.NoError(t, err)
 	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("archer")
@@ -71,7 +71,7 @@ func TestHandleDownload_SessionCookieRejectsAnotherUsersFile(t *testing.T) {
 }
 
 func TestHandleDownload_SessionCookieAllowsOwnFile(t *testing.T) {
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}})
 	require.NoError(t, err)
 	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("anna")
@@ -99,7 +99,7 @@ func TestHandleDownload_SessionCookieAllowsOwnFile(t *testing.T) {
 // file. Now a bearer-token caller must identify itself via ?user_id=, the
 // same way InputRequest.UserID lets it identify itself for POST /api/v1/input.
 func TestHandleDownload_BearerTokenWithoutUserIDCannotFetchOwnedFile(t *testing.T) {
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}})
 	require.NoError(t, err)
 
 	server, store, sandboxURL := newDownloadTestServer(t, registry, nil, "secret")
@@ -117,7 +117,7 @@ func TestHandleDownload_BearerTokenWithoutUserIDCannotFetchOwnedFile(t *testing.
 }
 
 func TestHandleDownload_BearerTokenWithMatchingUserIDCanFetchOwnedFile(t *testing.T) {
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}})
 	require.NoError(t, err)
 
 	server, store, sandboxURL := newDownloadTestServer(t, registry, nil, "secret")
@@ -135,7 +135,7 @@ func TestHandleDownload_BearerTokenWithMatchingUserIDCanFetchOwnedFile(t *testin
 }
 
 func TestHandleDownload_BearerTokenWithWrongUserIDCannotFetchOwnedFile(t *testing.T) {
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}, {Username: "archer", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}, {Username: "archer"}})
 	require.NoError(t, err)
 
 	server, store, sandboxURL := newDownloadTestServer(t, registry, nil, "secret")

@@ -33,10 +33,10 @@ func TestUnwrap_FailsOnWrongKeyOrSplicedAAD(t *testing.T) {
 	require.Error(t, err)
 }
 
-// The vector below was produced by the unmodified keyring.Wrap (the helper
-// this package's wrap replaced) and must never be regenerated: it pins the
-// stored token format, so a self-consistent change to wrap/unwrap fails here
-// instead of on the tokens already in data/oauth.db.
+// The vector below was produced by the former internal/keyring's Wrap (the
+// helper this package's wrap replaced) and must never be regenerated: it
+// pins the stored token format, so a self-consistent change to wrap/unwrap
+// fails here instead of on the tokens already in data/oauth.db.
 func TestUnwrap_GoldenVectorFromTheKeyringEra(t *testing.T) {
 	key := make([]byte, 32)
 	for i := range key {

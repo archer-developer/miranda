@@ -1,6 +1,6 @@
 // Installs a global fetch() wrapper so a session that died server-side
-// (e.g. a process restart wiped internal/session.Store's in-memory map —
-// see internal/webui/auth.go) sends the user back to /login instead of
+// (e.g. a miranda-auth restart ended every session — see
+// internal/webui/auth.go) sends the user back to /login instead of
 // leaving every screen to show a bare "Error: 401" (see memory.js,
 // history.js, chat.js, webauthn.js — none of them know what a 401 *means*).
 //

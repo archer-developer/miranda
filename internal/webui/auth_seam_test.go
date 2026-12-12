@@ -1,10 +1,9 @@
 package webui
 
-// Tests for what the web UI does with the auth seam's answers that the
-// local implementation never gives (ErrUnavailable and the other backend
-// errors, a failing Info, a session for a user the registry doesn't know)
-// — Plan C's remote client will — plus the cookie lifetime and the login
-// options splice.
+// Tests for what the web UI does with the auth seam's failure answers
+// (ErrUnavailable and the other backend errors, a failing Info, a session
+// for a user the registry doesn't know), plus the cookie lifetime and the
+// login options splice.
 
 import (
 	"context"

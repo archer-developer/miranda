@@ -27,7 +27,6 @@ type Config struct {
 	Tavily     TavilyConfig     `yaml:"tavily"`
 	TTS        TTSConfig        `yaml:"tts"`
 	WebUI      WebUIConfig      `yaml:"web_ui"`
-	WebAuthn   WebAuthnConfig   `yaml:"webauthn"`
 	Telegram   TelegramConfig   `yaml:"telegram"`
 	Notify     NotifyConfig     `yaml:"notify"`
 	Schedule   ScheduleConfig   `yaml:"schedule"`
@@ -39,22 +38,17 @@ type Config struct {
 	Users      []UserConfig     `yaml:"users"`
 }
 
-// Auth modes (AuthConfig.Mode).
-const (
-	// AuthModeLocal verifies logins in-process: password_hash from
-	// users.yaml, Miranda's own session store, keyring and passkeys
-	// (internal/authlocal).
-	AuthModeLocal = "local"
-	// AuthModeRemote delegates them to miranda-auth over HTTPS
-	// (internal/authclient).
-	AuthModeRemote = "remote"
-)
+// AuthModeRemote is the only auth mode: miranda-auth over HTTPS
+// (internal/authclient). The in-process "local" mode was removed in Plan C's
+// Phase 5; to run it, redeploy the release tagged miranda-last-local-auth.
+const AuthModeRemote = "remote"
 
-// AuthConfig selects who verifies logins, validates sessions, manages
-// passkeys and releases encryption keys (docs: the miranda-auth extraction
-// plan, Phase 3). Only Mode matters in local mode.
+// AuthConfig points Miranda at miranda-auth, which verifies logins,
+// validates sessions, manages passkeys and releases encryption keys
+// (docs/adr/auth-service.md).
 type AuthConfig struct {
-	// Mode is "local" (default) or "remote".
+	// Mode must be "remote" (the default). "local" is rejected with a
+	// pointer to the rollback tag instead of being silently ignored.
 	Mode string `yaml:"mode"`
 	// URL is miranda-auth's base URL, e.g. "https://127.0.0.1:8795".
 	// Must be https: passwords, PRF outputs and master keys cross it.
@@ -77,13 +71,12 @@ type AuthConfig struct {
 // user_id key regardless of whether a turn arrives via an authenticated web
 // UI session or via Home Assistant (in which case HAUserID, if set, is used
 // to map HA's speaker-recognition user id back to this Username — see
-// internal/users). Only Username and PasswordHash are required; the rest
-// are optional profile fields. PasswordHash is read by the local auth
-// implementation (internal/authlocal), not by internal/users.
+// internal/users). Only Username is required; the rest are optional
+// profile fields. Passwords and passkeys live in miranda-auth, which must
+// know every username listed here (start-up warns about any it doesn't).
 type UserConfig struct {
-	Username     string `yaml:"username"`
-	PasswordHash string `yaml:"password_hash"` // bcrypt, see internal/authlocal.HashPassword
-	FullName     string `yaml:"full_name,omitempty"`
+	Username string `yaml:"username"`
+	FullName string `yaml:"full_name,omitempty"`
 	// Avatar is either an http(s) URL, or a bare filename that must exist in
 	// StorageConfig.AvatarsDir (served at /static/avatars/<filename>).
 	Avatar   string `yaml:"avatar,omitempty"`
@@ -134,8 +127,8 @@ type ServerConfig struct {
 // TLSConfig optionally has Miranda terminate TLS itself, on its own
 // listener (Addr), in addition to — never instead of — the plain-HTTP
 // listener on ServerConfig.HTTPAddr; both run concurrently whenever TLS is
-// enabled. Off by default (like WebAuthnConfig/TelegramConfig): most
-// deployments that need a *trusted* certificate (for WebAuthn's RPOrigins,
+// enabled. Off by default (like TelegramConfig): most
+// deployments that need a *trusted* certificate (for passkeys,
 // a Telegram webhook, or a browser without a manual trust step) already
 // front Miranda with a reverse proxy that terminates one. This exists for
 // the case a reverse proxy doesn't cover — e.g. reaching Miranda directly
@@ -168,10 +161,10 @@ type StorageConfig struct {
 	MemoryDir  string `yaml:"memory_dir"`
 	// AvatarsDir is served at /static/avatars/ — see UserConfig.Avatar.
 	AvatarsDir string `yaml:"avatars_dir"`
-	// WebAuthnSQLitePath is a separate small SQLite file for passkey
-	// credentials (internal/webauthn) — kept apart from SQLitePath so
-	// changing/wiping the dialog history never touches registered passkeys
-	// (and vice versa). Only used when WebAuthnConfig.Enabled is true.
+	// WebAuthnSQLitePath is miranda-auth's passkey database
+	// (<miranda-auth dir>/data/webauthn.db). Miranda never opens it: only
+	// internal/backup snapshots it (VACUUM INTO, safe while miranda-auth
+	// has it open). A missing file is skipped.
 	WebAuthnSQLitePath string `yaml:"webauthn_sqlite_path"`
 	// TelegramChatsPath is a small JSON file mapping each Miranda username to
 	// the Telegram chat id learned the first time they message the bot (see
@@ -186,14 +179,12 @@ type StorageConfig struct {
 	// a household's pending reminders (and vice versa). Only used when
 	// ScheduleConfig.Enabled is true.
 	ScheduleSQLitePath string `yaml:"schedule_sqlite_path"`
-	// KeyringSQLitePath is a separate SQLite file holding every user's
-	// wrapped master-key slots (see internal/keyring). Unlike the other
-	// optional SQLite files above, losing this one is data-loss-equivalent
-	// to losing every piece of data encrypted under it — back it up at
-	// least as carefully as SQLitePath, not as an afterthought like
-	// ScheduleSQLitePath/WebAuthnSQLitePath. The keyring itself is always
-	// on (no config toggle — see internal/keyring), so this path is always
-	// in use.
+	// KeyringSQLitePath is miranda-auth's keyring database
+	// (<miranda-auth dir>/data/keyring.db), holding every user's wrapped
+	// master-key slots. Miranda never opens it: only internal/backup
+	// snapshots it. Losing it is data-loss-equivalent to losing every piece
+	// of data encrypted under it, so point this at miranda-auth's file:
+	// Miranda's backup is what keeps a copy.
 	KeyringSQLitePath string `yaml:"keyring_sqlite_path"`
 	// OAuthSQLitePath is a separate SQLite file for encrypted OAuth2
 	// access/refresh tokens (internal/oauth2) — kept apart from other stores
@@ -211,32 +202,6 @@ type StorageConfig struct {
 	NotifySQLitePath string `yaml:"notify_sqlite_path"`
 }
 
-// WebAuthnConfig controls optional FIDO2/passkey ("biometric") login,
-// implemented by internal/webauthn. Opt-in (Enabled defaults false)
-// because RPID/RPOrigins are inherently deployment-specific — there's no
-// safe auto-detected default, and getting them wrong doesn't just fail
-// gracefully: a stale RPID orphans every previously-registered passkey.
-//
-// WebAuthn is a browser API that only works in a secure context (HTTPS, or
-// http://localhost) — it does not work over plain HTTP on a LAN IP, even
-// with this enabled. Miranda does not terminate TLS itself; front it with a
-// reverse proxy (or similar) that does, and point RPID/RPOrigins at that
-// proxy's hostname, not Miranda's own http_addr.
-type WebAuthnConfig struct {
-	Enabled bool `yaml:"enabled"`
-	// RPID is the bare hostname passkeys are bound to — no scheme, no port
-	// (e.g. "miranda.example.com"). Changing this later orphans every
-	// credential registered under the old value.
-	RPID string `yaml:"rp_id"`
-	// RPDisplayName is shown to the user by their browser/OS during the
-	// registration and login ceremonies (e.g. "Miranda").
-	RPDisplayName string `yaml:"rp_display_name"`
-	// RPOrigins lists every full origin (scheme+host+port) browsers may
-	// legitimately reach Miranda through, e.g. ["https://miranda.example.com"].
-	// Must be non-empty for WebAuthn to work at all if Enabled.
-	RPOrigins []string `yaml:"rp_origins"`
-}
-
 // TelegramConfig controls the optional Telegram bot channel (see
 // internal/telegram and internal/httpapi's webhook handler). Incoming
 // messages arrive via a webhook Miranda registers with Telegram at startup,
@@ -244,12 +209,12 @@ type WebAuthnConfig struct {
 // forwarded to the same agent loop every other channel uses; replies go
 // back through the Bot API (Telegram never reads the webhook's HTTP
 // response body), not the HTTP response. Opt-in (Enabled defaults false)
-// for the same reason as WebAuthnConfig: PublicBaseURL is deployment-
-// specific and there's no safe default to guess.
+// because PublicBaseURL is deployment-specific and there's no safe default
+// to guess.
 //
 // Telegram requires an HTTPS webhook URL — Miranda does not terminate TLS
-// itself, so front it with a reverse proxy (the same one WebAuthnConfig
-// needs) and point PublicBaseURL at that proxy's hostname.
+// itself, so front it with a reverse proxy (the same one passkeys need)
+// and point PublicBaseURL at that proxy's hostname.
 //
 // The bot token (from @BotFather) is read from the TELEGRAM_BOT_TOKEN
 // environment variable, never config.yaml — same convention as
@@ -329,7 +294,7 @@ type NotifyConfig struct {
 // keypair once with `go run ./cmd/miranda vapid-keys`.
 //
 // Web Push only works in a secure browser context (HTTPS, or
-// http://localhost), same requirement as WebAuthnConfig — and on iOS
+// http://localhost), same requirement as passkeys — and on iOS
 // Safari specifically, only once the PWA has actually been added to the
 // home screen (iOS 16.4+); there is no code-level workaround for either
 // platform limitation.
@@ -713,7 +678,7 @@ type MCPServer struct {
 	TokenEnv string `yaml:"token_env,omitempty"`
 	Enabled  bool   `yaml:"enabled"`
 	// EncryptionKeyAllowed opts this server into receiving the calling
-	// user's unwrapped master key (see internal/keyring) as
+	// user's unwrapped master key (released by miranda-auth) as
 	// a tool-call argument — e.g. a diary MCP server that encrypts entries
 	// at rest. Only takes effect when URL is "https://" (see
 	// EncryptionKeyPermitted) — validated at config-load time
@@ -955,7 +920,7 @@ type TavilyConfig struct {
 
 // WebSearchToolConfig controls the web_search tool (internal/tools). Opt-in
 // (Enabled defaults false) since it needs a real Tavily API key, same
-// posture as TelegramConfig/WebAuthnConfig.
+// posture as TelegramConfig.
 type WebSearchToolConfig struct {
 	Enabled bool `yaml:"enabled"`
 	// MaxResults bounds how many results Tavily returns per search — kept
@@ -1206,7 +1171,7 @@ func Default() Config {
 			Servers: nil,
 		},
 		// Disabled by default — needs a real Tavily API key, same posture as
-		// TelegramConfig/WebAuthnConfig below.
+		// TelegramConfig below.
 		Tavily: TavilyConfig{
 			APIKeyEnv: "TAVILY_API_KEY",
 			WebSearch: WebSearchToolConfig{Enabled: false, MaxResults: 5},
@@ -1233,11 +1198,6 @@ func Default() Config {
 			AppLogMaxKB:     10,
 			LLMLogMaxBlocks: 20,
 			DefaultLanguage: "be",
-		},
-		// Disabled by default — see WebAuthnConfig's doc comment for why
-		// there's no safe auto-detected RPID/RPOrigins.
-		WebAuthn: WebAuthnConfig{
-			Enabled: false,
 		},
 		// Disabled by default — see TelegramConfig's doc comment for why
 		// there's no safe auto-detected PublicBaseURL.
@@ -1355,8 +1315,10 @@ func Default() Config {
 			ExtraPatterns: nil,
 		},
 		Auth: AuthConfig{
-			Mode:     AuthModeLocal,
+			Mode:     AuthModeRemote,
+			URL:      "https://127.0.0.1:8795",
 			TokenEnv: "MIRANDA_AUTH_CLIENT_TOKEN",
+			CACert:   "./data/tls/miranda-auth-cert.pem",
 		},
 		// No default Users: web UI login is mandatory and fails closed until
 		// config.yaml lists at least one account (see internal/users).
@@ -1474,25 +1436,26 @@ func Load(paths ...string) (Config, error) {
 	return cfg, nil
 }
 
-// validateAuth rejects an unknown auth.mode and an incomplete remote
+// validateAuth rejects a removed or unknown auth.mode and an incomplete
 // config at startup, instead of failing every login later.
 func validateAuth(a AuthConfig) error {
 	switch a.Mode {
-	case AuthModeLocal:
-		return nil
 	case AuthModeRemote:
+	case "local":
+		return fmt.Errorf("config: auth.mode local was removed; Miranda only runs against miranda-auth now " +
+			"(set auth.mode: remote). To run the in-process auth again, redeploy the release tagged miranda-last-local-auth")
 	default:
-		return fmt.Errorf("config: auth.mode %q is not one of %q, %q", a.Mode, AuthModeLocal, AuthModeRemote)
+		return fmt.Errorf("config: auth.mode %q is not %q", a.Mode, AuthModeRemote)
 	}
 	u, err := url.Parse(a.URL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("config: auth.mode remote needs auth.url as https://host:port, got %q", a.URL)
+		return fmt.Errorf("config: auth.url must be https://host:port, got %q", a.URL)
 	}
 	if a.TokenEnv == "" {
-		return fmt.Errorf("config: auth.mode remote needs auth.token_env")
+		return fmt.Errorf("config: auth.token_env is empty")
 	}
 	if a.CACert == "" {
-		return fmt.Errorf("config: auth.mode remote needs auth.ca_cert (miranda-auth's data/tls/cert.pem)")
+		return fmt.Errorf("config: auth.ca_cert is empty (miranda-auth's data/tls/cert.pem)")
 	}
 	return nil
 }

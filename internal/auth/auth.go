@@ -1,19 +1,16 @@
 // Package auth is the seam between Miranda and whatever verifies its users:
 // password and passkey login, session validation, passkey management and
 // per-user encryption keys. internal/webui, internal/httpapi and
-// internal/agent_loop depend only on the interfaces here, never on
-// internal/session, internal/keyring or internal/webauthn.
+// internal/agent_loop depend only on the interfaces here.
 //
 // The interfaces are shaped after the miranda-auth HTTP contract (extraction
 // plan §4.2): opaque session tokens and ceremony ids, raw JSON for WebAuthn
 // options and credentials, key_bearing and expires_at on every session, and
-// one sentinel error per contract error code (see errors.go). Two
-// implementations exist; config auth.mode picks one:
-//   - internal/authlocal (local): in-process, wrapping Miranda's own
-//     packages with exactly the behaviour Miranda had before this seam;
-//   - internal/authclient (remote): miranda-auth over HTTPS.
+// one sentinel error per contract error code (see errors.go). The
+// implementation is internal/authclient: miranda-auth over HTTPS. (The
+// in-process internal/authlocal was removed in Plan C's Phase 5.)
 //
-// Requirement on the remote implementation: its Authenticator and
+// Requirement on the implementation: its Authenticator and
 // SessionValidator are built from one client sharing one introspection
 // cache, and Authenticator.Logout evicts the token from that cache. Two
 // clients, or two caches, would let a logged-out cookie keep validating
@@ -21,11 +18,10 @@
 // construction: one *authclient.Client implements all four interfaces.
 //
 // Callers pass the browser's WebAuthn JSON through unchanged, Miranda's
-// sibling fields (ceremonyId, nickname, credentialId) included. The local
-// implementation hands it to internal/webauthn as before; the remote one
-// (internal/authclient) strips those fields before sending the credential.
+// sibling fields (ceremonyId, nickname, credentialId) included;
+// internal/authclient strips those fields before sending the credential.
 //
-// This package imports nothing from Miranda, so both can depend on it.
+// This package imports nothing from Miranda.
 package auth
 
 import (

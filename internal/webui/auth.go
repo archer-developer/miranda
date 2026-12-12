@@ -60,7 +60,7 @@ const errAuthUnavailableText = "auth service unavailable"
 // (extraction plan §4.4). Never a 401 or a redirect, which auth-fetch.js
 // treats as "logged out", so an outage doesn't throw every user back to the
 // login page. It logs the error (never the token: no auth error carries
-// it). The local implementation only ever returns ErrInvalidSession.
+// it).
 func (h *Handler) sessionCheckFailed(w http.ResponseWriter, err error) bool {
 	if errors.Is(err, auth.ErrInvalidSession) {
 		return false
@@ -225,9 +225,8 @@ const (
 // or oversized form, which never reaches the backend) with ?error=1, the
 // wrong-password message; a RATE_LIMITED refusal with
 // ?error=rate_limited&retry=N (minutes); every other failure with
-// ?error=unavailable ("auth service unavailable"), ErrInternal from the
-// backend included (the local implementation returns it only if
-// crypto/rand fails, which in practice it doesn't).
+// ?error=unavailable ("auth service unavailable"), miranda-auth's
+// INTERNAL (ErrInternal) included.
 func (h *Handler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginFormBytes)
 	if err := r.ParseForm(); err != nil {
@@ -295,8 +294,7 @@ func parseRetryMinutes(v string) int {
 // dropOrphanSession logs out a session the auth backend issued for a user
 // Miranda's registry doesn't know (a config mismatch; extraction plan
 // §5.2), so no session, and no unlocked key, is left behind that nothing
-// uses. Unreachable with the local implementation, which only knows
-// registry users.
+// uses.
 func (h *Handler) dropOrphanSession(ctx context.Context, sess auth.Session) {
 	h.logger.Warn("auth: login for a user missing from users.yaml, session dropped", "username", sess.User.Username)
 	if err := h.authn.Logout(ctx, sess.Token); err != nil {
@@ -359,8 +357,8 @@ func cookieMaxAge(expiresAt time.Time) int {
 // logged out.
 func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(auth.CookieName); err == nil {
-		// Logout also locks the user's master key (see
-		// authlocal.Authenticator.Logout for the exact rule).
+		// Logout also locks the user's master key when it ends their last
+		// key-bearing session (miranda-auth's rule).
 		if err := h.authn.Logout(r.Context(), cookie.Value); err != nil && !errors.Is(err, auth.ErrInvalidSession) {
 			h.logger.Warn("auth: logout failed, session kept", "error", err)
 			http.Error(w, errAuthUnavailableText, http.StatusBadGateway)

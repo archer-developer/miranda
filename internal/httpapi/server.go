@@ -257,8 +257,7 @@ var errUnauthorized = errors.New("httpapi: unauthorized")
 // writeAuthError answers an authorize failure: 401 for errUnauthorized,
 // 502 for a failed session check (extraction plan §4.4: an outage must not
 // look like a logout to the browser), logged with its error — never the
-// token, which no auth error carries. The local implementation only ever
-// fails a session check with auth.ErrInvalidSession.
+// token, which no auth error carries.
 func (s *Server) writeAuthError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errUnauthorized) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)

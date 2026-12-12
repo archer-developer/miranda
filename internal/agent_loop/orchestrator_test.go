@@ -1126,7 +1126,7 @@ func TestOrchestrator_SendTelegramTool_DefaultsToCurrentUser(t *testing.T) {
 		llmtest.Response{Text: "Отправила."},
 	)
 	o, sent := newTestOrchestratorWithTelegram(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "отправь мне на телефон напоминание"})
@@ -1144,8 +1144,8 @@ func TestOrchestrator_SendTelegramTool_ResolvesNamedRecipient(t *testing.T) {
 		llmtest.Response{Text: "Отправила Ане."},
 	)
 	o, sent := newTestOrchestratorWithTelegram(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
-		{Username: "anna", PasswordHash: "x", FullName: "Аня"},
+		{Username: "alex", FullName: "Alex"},
+		{Username: "anna", FullName: "Аня"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "отправь Ане на телефон купи молока"})
@@ -1163,7 +1163,7 @@ func TestOrchestrator_SendTelegramTool_UnknownRecipientReturnsErrorToModel(t *te
 		llmtest.Response{Text: "Не нашла такого человека."},
 	)
 	o, sent := newTestOrchestratorWithTelegram(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "отправь Незнакомцу на телефон привет"})
@@ -1240,7 +1240,7 @@ func TestOrchestrator_SendNotificationTool_DefaultsToCurrentUser(t *testing.T) {
 		llmtest.Response{Text: "Отправила."},
 	)
 	o, svc := newTestOrchestratorWithNotify(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "уведоми меня, что ужин готов"})
@@ -1260,8 +1260,8 @@ func TestOrchestrator_SendNotificationTool_ResolvesNamedRecipient(t *testing.T) 
 		llmtest.Response{Text: "Отправила Ане."},
 	)
 	o, svc := newTestOrchestratorWithNotify(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
-		{Username: "anna", PasswordHash: "x", FullName: "Аня"},
+		{Username: "alex", FullName: "Alex"},
+		{Username: "anna", FullName: "Аня"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "отправь Ане нотификацию, что ужин готов"})
@@ -1284,7 +1284,7 @@ func TestOrchestrator_SendNotificationTool_UnknownRecipientReturnsErrorToModel(t
 		llmtest.Response{Text: "Не нашла такого человека."},
 	)
 	o, svc := newTestOrchestratorWithNotify(t, provider, []config.UserConfig{
-		{Username: "alex", PasswordHash: "x", FullName: "Alex"},
+		{Username: "alex", FullName: "Alex"},
 	})
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "отправь Незнакомцу нотификацию привет"})

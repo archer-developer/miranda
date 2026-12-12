@@ -326,7 +326,7 @@ func (h *Handler) parseProbeRequest(w http.ResponseWriter, r *http.Request) (tok
 }
 
 // handleWebAuthnRegisterProbeBegin starts the follow-up assertion ceremony
-// (see internal/webauthn.Service.BeginKeyProbe) that captures a
+// (miranda-auth's POST /v1/webauthn/register/probe-begin) that captures a
 // just-registered passkey's PRF output, since registration alone doesn't
 // reliably return it across every browser/authenticator. Called by
 // webauthn.js's registerPasskey() immediately after register/finish

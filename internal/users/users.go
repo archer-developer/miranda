@@ -2,8 +2,8 @@
 // identity for history/memory: the same Username is used as the user_id
 // key in internal/history and internal/memory regardless of whether a turn
 // arrives via an authenticated web UI session or via Home Assistant — see
-// Registry.ResolveUserID. Password verification is not here: it lives
-// behind internal/auth (locally: internal/authlocal.Passwords).
+// Registry.ResolveUserID. Password verification is not here: miranda-auth
+// does it, behind internal/auth.
 package users
 
 import (

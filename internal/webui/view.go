@@ -120,8 +120,8 @@ type loginPageData struct {
 	StringsJSON template.JS
 	Error       bool
 	// Expired distinguishes a bounce-back from auth-fetch.js's global 401/403
-	// handler (session died server-side, e.g. a process restart wiped
-	// internal/session.Store's in-memory map) from a wrong-password Error —
+	// handler (session died server-side, e.g. a miranda-auth restart wiped
+	// its in-memory sessions) from a wrong-password Error —
 	// same alert box, a message that doesn't imply the user typed something
 	// wrong.
 	Expired bool

@@ -73,7 +73,7 @@ type Store struct {
 }
 
 // Open creates (if needed) and opens the SQLite database at path, applying
-// the schema. Mirrors internal/schedule.Open/internal/webauthn.Open's shape.
+// the schema. Mirrors internal/schedule.Open's shape.
 func Open(path string) (*Store, error) {
 	if dir := filepath.Dir(path); dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

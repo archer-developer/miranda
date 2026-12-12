@@ -97,7 +97,7 @@ func TestTelegramWebhook_UnrecognizedTelegramUserIsDroppedAndLogged(t *testing.T
 	o, historyStore, _ := newTestOrchestrator(t, provider)
 
 	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", TelegramName: "alex_tg"},
+		{Username: "alex", TelegramName: "alex_tg"},
 	})
 	require.NoError(t, err)
 
@@ -131,7 +131,7 @@ func TestTelegramWebhook_KnownUserReachesOrchestratorAndGetsReplyViaBotAPI(t *te
 	o, historyStore, _ := newTestOrchestrator(t, provider)
 
 	registry, err := users.NewRegistry([]config.UserConfig{
-		{Username: "alex", PasswordHash: "x", TelegramName: "@Alex_TG"},
+		{Username: "alex", TelegramName: "@Alex_TG"},
 	})
 	require.NoError(t, err)
 

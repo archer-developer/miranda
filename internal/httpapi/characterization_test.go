@@ -85,7 +85,7 @@ func TestChar_Authorize_ExpiredCookieWithoutBearerIsUnauthorized(t *testing.T) {
 // registry configured (as in production) that doesn't know the user.
 func TestChar_Authorize_SessionForUserMissingFromRegistryIsAccepted(t *testing.T) {
 	o, historyStore, _ := newTestOrchestrator(t, llmtest.New("local", llmtest.Response{Text: "hi"}))
-	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
+	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna"}})
 	require.NoError(t, err)
 	_, known := registry.Get("ghost")
 	require.False(t, known)

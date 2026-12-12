@@ -55,8 +55,8 @@ func TestOrchestrator_SystemPromptSentAsTwoMessagesStableFirst(t *testing.T) {
 func TestOrchestrator_SystemPromptListsHouseholdRoster(t *testing.T) {
 	provider := llmtest.New("local", llmtest.Response{Text: "Привет!"})
 	o := newTestOrchestratorWithUsers(t, provider, []config.UserConfig{
-		{Username: "archer", PasswordHash: "x", FullName: "Саша"},
-		{Username: "anna", PasswordHash: "x", FullName: "Аня"},
+		{Username: "archer", FullName: "Саша"},
+		{Username: "anna", FullName: "Аня"},
 	})
 
 	_, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "archer", Text: "привет"})

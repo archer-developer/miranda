@@ -12,9 +12,9 @@ import (
 // tag appended) and the nonce. aad binds the ciphertext to its row (see
 // tokenAAD), so a row spliced into another's identity fails to open.
 //
-// A copy of internal/keyring's wrap, made when the keyring moved to
-// miranda-auth (extraction plan §3): the stored format is byte-for-byte the
-// same, so data/oauth.db written before the move still opens.
+// A copy of the former internal/keyring's Wrap, made when the keyring moved
+// to miranda-auth (extraction plan §3): the stored format is byte-for-byte
+// the same, so data/oauth.db written before the move still opens.
 func wrap(key, plaintext, aad []byte) (ciphertext, nonce []byte, err error) {
 	gcm, err := newGCM(key)
 	if err != nil {

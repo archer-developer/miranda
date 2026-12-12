@@ -18,8 +18,8 @@ import (
 const defaultRefreshMargin = 5 * time.Minute
 
 // Service is the single entry point internal/httpapi and internal/mcp call
-// for everything OAuth2-related — mirrors internal/keyring.Service's role
-// of orchestrating a Store and a Cache behind one API.
+// for everything OAuth2-related, orchestrating a Store and a Cache behind
+// one API.
 type Service struct {
 	store         *Store
 	cache         *Cache

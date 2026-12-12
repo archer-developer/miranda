@@ -34,7 +34,7 @@ server:
   tls:
     # Adds a second, HTTPS listener on tls.addr — http_addr above keeps
     # serving plain HTTP either way, this never replaces it. Off by default:
-    # most deployments that need a *trusted* cert (WebAuthn's rp_origins, a
+    # most deployments that need a *trusted* cert (passkeys, a
     # Telegram webhook, a browser with no manual trust step) already front
     # Miranda with a reverse proxy that terminates one. Turn this on for
     # direct HTTPS to Miranda itself — e.g. reaching it by LAN IP with no
@@ -57,27 +57,25 @@ server:
 storage:
   sqlite_path: "./data/miranda.db"
   memory_dir: "./data/memory"
-  # Separate small SQLite file for passkey credentials (see webauthn:
-  # below) — kept apart so wiping/backing up dialog history never touches
-  # registered passkeys, and vice versa. Only used if webauthn.enabled.
+  # miranda-auth's passkey database (<miranda-auth dir>/data/webauthn.db).
+  # Miranda never opens it; only backup: snapshots it (a missing file is
+  # skipped).
   webauthn_sqlite_path: "./data/webauthn.db"
-  # Separate SQLite file for scheduled tasks (see schedule: below) — same
-  # reasoning as webauthn_sqlite_path. Only used if schedule.enabled.
+  # Separate SQLite file for scheduled tasks (see schedule: below), kept
+  # apart from sqlite_path. Only used if schedule.enabled.
   schedule_sqlite_path: "./data/schedule.db"
-  # Separate SQLite file holding every user's wrapped master-key slots (see
-  # internal/keyring, docs/encryption.md — the keyring itself is always on,
-  # no config toggle). Unlike the other optional SQLite files above, losing
-  # this one is data-loss-equivalent to losing every piece of data
-  # encrypted under it — back it up at least as carefully as sqlite_path,
-  # not as an afterthought.
+  # miranda-auth's keyring database (<miranda-auth dir>/data/keyring.db),
+  # every user's wrapped master-key slots. Miranda never opens it; backup:
+  # snapshots it. Losing it is data-loss-equivalent to losing every piece of
+  # data encrypted under it, so point this at miranda-auth's real file.
   keyring_sqlite_path: "./data/keyring.db"
   # Separate SQLite file holding encrypted OAuth2 access/refresh tokens
   # (internal/oauth2, docs/adr/oauth2-layer.md) — one row per (username,
   # provider). Only used when oauth.enabled below is true.
   oauth_sqlite_path: "./data/oauth.db"
   # Separate SQLite file holding both the notification feed (see notify:
-  # below) and registered Web Push browser subscriptions — same isolation
-  # reasoning as webauthn_sqlite_path. The feed table is used whenever
+  # below) and registered Web Push browser subscriptions, kept apart from
+  # sqlite_path. The feed table is used whenever
   # notify.enabled; the subscriptions table only matters on top of that
   # when notify.web_push.enabled is also true.
   notify_sqlite_path: "./data/notify.db"
@@ -301,11 +299,11 @@ notify:
   # Optional Web Push (RFC 8291) delivery leg on top of the feed, so a
   # notification also reaches a subscribed browser as a real OS
   # notification — even with the tab/PWA closed. Off by default, same
-  # reasoning as webauthn/telegram above: the VAPID keypair is
+  # reasoning as telegram above: the VAPID keypair is
   # deployment-specific and there's no safe default to silently generate
   # (an auto-generated, unpersisted key would orphan every existing
   # subscription on the next restart). Needs HTTPS (or localhost), same as
-  # webauthn — front Miranda with a reverse proxy, or use server.tls above.
+  # passkeys — front Miranda with a reverse proxy, or use server.tls above.
   # Generate a keypair once with `go run ./cmd/miranda vapid-keys`; the
   # private half goes in the WEBPUSH_VAPID_PRIVATE_KEY environment
   # variable (see .env / README), never here.
@@ -315,7 +313,7 @@ notify:
     subject: "mailto:you@example.com" # or an https: URL
 
 # Periodic database + config backups (internal/backup) — off by default,
-# same reasoning as webauthn/telegram/oauth: dir is deployment-specific
+# same reasoning as telegram/oauth: dir is deployment-specific
 # (often an external disk mount), so there's no safe default to silently
 # start writing to. When enabled, every tick:
 #   - snapshots every storage.*_sqlite_path file that currently exists on
@@ -356,7 +354,7 @@ backup:
   retention_count: 7 # keep the 7 most recent daily archives; 0 = keep all
 
 # Optional generic OAuth2 authorization layer (internal/oauth2,
-# docs/adr/oauth2-layer.md) — off by default, same reasoning as webauthn/
+# docs/adr/oauth2-layer.md) — off by default, same reasoning as
 # telegram above: there's no safe auto-detected public_base_url. Lets
 # household members connect their own third-party account (Google Calendar
 # first) via the oauth_authorize tool + a callback route. The google_calendar
@@ -434,9 +432,8 @@ mcp:
       description: "Code execution sandbox (bash/python): calculations, file processing, PDF generation."
     # Example: a diary MCP server (github.com/archer-developer/miranda-diary)
     # that supports per-user encryption — encryption_key_allowed lets
-    # executeTool inject the calling user's unwrapped master key (see
-    # internal/keyring, docs/encryption.md — the keyring itself is always
-    # on) as a tool-call argument on every call to *this*
+    # executeTool inject the calling user's unwrapped master key (released
+    # by miranda-auth, see docs/adr/encryption.md) as a tool-call argument on every call to *this*
     # server specifically, and only this server; it's rejected at startup
     # (config.validateEncryptionKeyServers) unless url is "https://", since
     # sending real key material over plaintext HTTP would defeat the whole
@@ -551,22 +548,9 @@ web_ui:
   # which a Secure cookie would break.
   cookie_secure: false
 
-webauthn:
-  # Optional passwordless/biometric ("passkey") login — off by default,
-  # since there's no safe auto-detected rp_id/rp_origins for a given
-  # deployment. WebAuthn is a browser API that only works in a secure
-  # context (HTTPS, or http://localhost) — plain http://<lan-ip> will not
-  # work, even with this enabled; front Miranda with a reverse proxy that
-  # terminates TLS and point rp_id/rp_origins at *that* hostname, not at
-  # server.http_addr.
-  enabled: false
-  rp_id: "" # bare hostname, no scheme/port, e.g. "miranda.example.com" — changing this later orphans every registered passkey
-  rp_display_name: "Miranda"
-  rp_origins: [] # full origins the browser may reach Miranda through, e.g. ["https://miranda.example.com"]
-
 telegram:
-  # Optional Telegram bot channel — off by default, same reasoning as
-  # webauthn above: there's no safe auto-detected public_base_url. Needs
+  # Optional Telegram bot channel — off by default: there's no safe
+  # auto-detected public_base_url. Needs
   # HTTPS too; front Miranda with a reverse proxy and point public_base_url
   # at *that* hostname. Also needs TELEGRAM_BOT_TOKEN (from @BotFather) set
   # in the environment — see .env / README — and each household member who
@@ -696,29 +680,25 @@ redact:
   extra_patterns: []
   # - 'ACME-(\d{6})'
 
-# Who verifies logins, validates sessions, manages passkeys and releases
-# encryption keys.
-#   local  — in-process: users[].password_hash below, Miranda's own session
-#            store, data/keyring.db and data/webauthn.db (the default).
-#   remote — miranda-auth over HTTPS (a separate service on the same host).
-#            users[].password_hash and the webauthn section are then unused:
-#            the hashes, passkeys and keys live in miranda-auth.
+# miranda-auth (a separate service on the same host) verifies passwords and
+# passkeys, holds login sessions and releases encryption keys; Miranda keeps
+# its login page and cookie and relays to it over HTTPS. See
+# docs/adr/auth-service.md.
 auth:
-  mode: local
-  # remote only:
+  mode: remote   # the only mode ("local" was removed)
   url: "https://127.0.0.1:8795"         # miranda-auth's http_addr, https only
   token_env: MIRANDA_AUTH_CLIENT_TOKEN  # env var holding Miranda's client token
   # miranda-auth's self-signed data/tls/cert.pem, copied here. Its SANs must
   # include the host in url (127.0.0.1 and localhost by default).
-  ca_cert: "data/tls/miranda-auth-cert.pem"
+  ca_cert: "./data/tls/miranda-auth-cert.pem"
   # Optional second pin: SHA-256 of the certificate's DER bytes, hex
   # (`openssl x509 -in cert.pem -outform DER | sha256sum`). Empty = off.
   cert_sha256: ""
 
 # Web UI login is mandatory — with no users listed here, the dashboard is
-# unreachable (fails closed by design, not a bug). Generate a password hash
-# with `go run ./cmd/hashpw <password>`; plaintext passwords are never
-# stored anywhere.
+# unreachable (fails closed by design, not a bug). Passwords and passkeys
+# live in miranda-auth's own config and databases, not here; every username
+# here must also be one of miranda-auth's users.
 #
 # Username doubles as the canonical identity for history/memory
 # (data/memory/<username>.md). ha_user_id, if set, maps a Home Assistant
@@ -727,12 +707,9 @@ auth:
 # session — find it under that HA user's profile, or log the raw value
 # Miranda receives from HA and copy it here. telegram_name (only relevant
 # when telegram.enabled) does the same job for the Telegram channel: it's
-# this person's Telegram @username, with or without the leading "@". The
-# example hashes below are both for the password "555" — change them before
-# exposing this to anything but your own LAN.
+# this person's Telegram @username, with or without the leading "@".
 users:
   - username: alex
-    password_hash: "$2a$10$6MwP/mihjsXkugdv4NtBOezKCw0fHnOgepn9LJOPQyWkEr0WA8w2e" # "555"
     full_name: "Alex"
     avatar: "" # https URL, or a path served under /static/avatars/
     ha_user_id: ""
@@ -740,7 +717,6 @@ users:
     language: "be"
     timezone: "Europe/Minsk" # IANA timezone for scheduled tasks; defaults to server's local timezone
   - username: anna
-    password_hash: "$2a$10$cR6srtGvKY2swOq0Nd.lvuuplR.Retvj3PBX6PyLiFIzMBVE10FLi" # "555"
     full_name: "Anna"
     avatar: ""
     ha_user_id: ""

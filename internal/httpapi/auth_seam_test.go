@@ -1,8 +1,7 @@
 package httpapi
 
 // What authorize() does when the auth backend can't answer a session check
-// (ErrUnavailable, ErrInternal, ErrRateLimited), which the local
-// implementation never reports and Plan C's remote client will.
+// (ErrUnavailable, ErrInternal, ErrRateLimited).
 
 import (
 	"bytes"
