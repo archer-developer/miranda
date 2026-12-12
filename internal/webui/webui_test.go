@@ -233,6 +233,7 @@ func TestLogout_DestroysSession(t *testing.T) {
 
 	token, err := sessions.Create("alex")
 	require.NoError(t, err)
+	require.True(t, sessions.Live(token), "session should be live before logout")
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})

@@ -143,6 +143,12 @@ func TestRelay_PasskeyLogin(t *testing.T) {
 		require.Equal(t, status, rec.Code, code)
 		require.Empty(t, setCookie(rec, auth.CookieName), code)
 	}
+
+	calls := r.auth.Calls(http.MethodPost, "/v1/webauthn/login/finish")
+	rec := r.call(http.MethodPost, "/api/webauthn/login/finish", "", `{"id":"cred","type":"public-key"}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, "missing ceremonyId\n", rec.Body.String())
+	require.Equal(t, calls, r.auth.Calls(http.MethodPost, "/v1/webauthn/login/finish"), "no ceremony id, no request")
 }
 
 func TestRelay_Registration(t *testing.T) {
@@ -160,6 +166,11 @@ func TestRelay_Registration(t *testing.T) {
 	require.JSONEq(t, `{"id":"Y3JlZC0x","nickname":"iPhone","transports":"internal","created_at":"2026-12-11T10:00:00Z"}`, finish.Body.String())
 	require.JSONEq(t, `{"session_token":"`+token+`","credential":{"id":"cred","response":{"attestationObject":"o"}},"nickname":"iPhone"}`,
 		r.lastBody(t, "/v1/webauthn/register/finish"))
+
+	r.auth.Respond(http.MethodPost, "/v1/webauthn/register/finish", authtest.Response{Status: 400, Body: `{"error":{"code":"REGISTRATION_FAILED","message":"m"}}`})
+	failed := r.call(http.MethodPost, "/api/webauthn/register/finish", token, `{"id":"cred","response":{"attestationObject":"o"}}`)
+	require.Equal(t, http.StatusBadRequest, failed.Code)
+	require.Equal(t, "registration failed: m\n", failed.Body.String())
 }
 
 func TestRelay_Probe(t *testing.T) {
@@ -204,6 +215,12 @@ func TestRelay_ListAndDelete(t *testing.T) {
 	r.auth.Respond(http.MethodPost, "/v1/webauthn/credentials/delete", authtest.Response{Status: 409, Body: `{"error":{"code":"LAST_KEY_SLOT","message":"m"}}`})
 	del = r.call(http.MethodDelete, "/api/webauthn/credentials/-_8", token, "")
 	require.Equal(t, http.StatusConflict, del.Code)
+
+	calls := r.auth.Calls(http.MethodPost, "/v1/webauthn/credentials/delete")
+	del = r.call(http.MethodDelete, "/api/webauthn/credentials/!!", token, "")
+	require.Equal(t, http.StatusBadRequest, del.Code)
+	require.Equal(t, "invalid credential id\n", del.Body.String())
+	require.Equal(t, calls, r.auth.Calls(http.MethodPost, "/v1/webauthn/credentials/delete"), "an id that is no base64url is never sent")
 }
 
 // A cookie miranda-auth doesn't know is a logout; an outage is a 502 that
