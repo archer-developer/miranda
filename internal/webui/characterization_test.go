@@ -11,11 +11,12 @@ package webui
 // Plan B wrote them over Miranda's former in-process stack and rewired only
 // newCharStack. Plan C's Phase 5 moved them onto miranda-auth when that
 // stack was deleted; the assertions that pinned the old stack's own rules
-// (the behaviour edges E1, E5–E7 in the interfaces plan) now pin
+// (the behaviour edges E1, E2, E6, E7 in the interfaces plan) now pin
 // miranda-auth's, each marked "Phase 5" where it changed.
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/authclient"
 	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/config"
@@ -106,8 +108,14 @@ func (s *charStack) session(t *testing.T, username, password string) string {
 }
 
 // valid reports whether miranda-auth still knows token as a live session.
-func (s *charStack) valid(token string) bool {
+// Only INVALID_SESSION counts as "not valid"; any other error (an outage)
+// fails the test instead of passing a negative assertion vacuously.
+func (s *charStack) valid(t *testing.T, token string) bool {
+	t.Helper()
 	_, err := s.client.Validate(context.Background(), token)
+	if err != nil && !errors.Is(err, auth.ErrInvalidSession) {
+		t.Fatalf("validate: %v", err)
+	}
 	return err == nil
 }
 
@@ -118,9 +126,15 @@ func withSession(req *http.Request, token string) *http.Request {
 }
 
 // keyUnlocked asks miranda-auth (GET /v1/keys) whether the key is released.
-func (s *charStack) keyUnlocked(username string) bool {
+// Only KEY_LOCKED counts as "locked"; any other error (an outage) fails the
+// test instead of passing a negative assertion vacuously.
+func (s *charStack) keyUnlocked(t *testing.T, username string) bool {
+	t.Helper()
 	key, err := s.client.Get(context.Background(), username)
 	clear(key)
+	if err != nil && !errors.Is(err, auth.ErrKeyLocked) {
+		t.Fatalf("key lookup: %v", err)
+	}
 	return err == nil
 }
 
@@ -163,11 +177,11 @@ func TestChar_PasswordLogin_SetsSessionCookieAndRedirects(t *testing.T) {
 
 func TestChar_PasswordLogin_UnlocksKey(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	require.False(t, s.keyUnlocked("alex"))
+	require.False(t, s.keyUnlocked(t, "alex"))
 
 	s.passwordLogin("alex", charPassword)
 
-	require.True(t, s.keyUnlocked("alex"), "a password login bootstraps or unwraps the master key")
+	require.True(t, s.keyUnlocked(t, "alex"), "a password login bootstraps or unwraps the master key")
 }
 
 func TestChar_PasswordLogin_FailuresRedirectWithError(t *testing.T) {
@@ -183,7 +197,7 @@ func TestChar_PasswordLogin_FailuresRedirectWithError(t *testing.T) {
 		require.Equal(t, "/login?error=1", rec.Header().Get("Location"))
 		require.Empty(t, setCookie(rec, charCookie))
 	}
-	require.False(t, s.keyUnlocked("alex"))
+	require.False(t, s.keyUnlocked(t, "alex"))
 }
 
 func TestChar_LoginPage_RedirectsWhenAlreadyLoggedIn(t *testing.T) {
@@ -227,15 +241,15 @@ func TestChar_Session_ExpiredCookieIsRejected(t *testing.T) {
 func TestChar_Logout_LocksKeyClearsCookieAndRedirects(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
 	token := sessionToken(t, s.passwordLogin("alex", charPassword))
-	require.True(t, s.keyUnlocked("alex"))
+	require.True(t, s.keyUnlocked(t, "alex"))
 
 	rec := s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), token))
 
 	require.Equal(t, http.StatusSeeOther, rec.Code)
 	require.Equal(t, "/login", rec.Header().Get("Location"))
 	require.Equal(t, "miranda_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax", setCookie(rec, charCookie))
-	require.False(t, s.valid(token))
-	require.False(t, s.keyUnlocked("alex"))
+	require.False(t, s.valid(t, token))
+	require.False(t, s.keyUnlocked(t, "alex"))
 }
 
 func TestChar_Logout_WithoutCookieStillRedirects(t *testing.T) {
@@ -254,19 +268,19 @@ func TestChar_Logout_WithoutCookieStillRedirects(t *testing.T) {
 func TestChar_Logout_WithoutLiveSessionLeavesKeyUnlocked(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
 	token := sessionToken(t, s.passwordLogin("alex", charPassword))
-	require.True(t, s.keyUnlocked("alex"))
+	require.True(t, s.keyUnlocked(t, "alex"))
 
 	none := s.serve(httptest.NewRequest(http.MethodPost, "/logout", nil))
 	require.Equal(t, http.StatusSeeOther, none.Code)
-	require.True(t, s.keyUnlocked("alex"), "no cookie: nothing is locked")
+	require.True(t, s.keyUnlocked(t, "alex"), "no cookie: nothing is locked")
 
 	bogus := s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), "bogus"))
 	require.Equal(t, http.StatusSeeOther, bogus.Code)
 	require.Equal(t, "/login", bogus.Header().Get("Location"))
 	require.Equal(t, "miranda_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax", setCookie(bogus, charCookie))
-	require.True(t, s.keyUnlocked("alex"), "an unknown token: nothing is locked")
+	require.True(t, s.keyUnlocked(t, "alex"), "an unknown token: nothing is locked")
 
-	require.True(t, s.valid(token), "the live session is untouched")
+	require.True(t, s.valid(t, token), "the live session is untouched")
 }
 
 // Edge E1, Phase 5: miranda-auth's rule. A logout locks the user's key only
@@ -279,11 +293,11 @@ func TestChar_Logout_LocksKeyOnlyWithTheLastSession(t *testing.T) {
 
 	s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), first))
 
-	require.True(t, s.valid(second), "the other session survives")
-	require.True(t, s.keyUnlocked("alex"), "and keeps the key unlocked")
+	require.True(t, s.valid(t, second), "the other session survives")
+	require.True(t, s.keyUnlocked(t, "alex"), "and keeps the key unlocked")
 
 	s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), second))
-	require.False(t, s.keyUnlocked("alex"), "the last one locks it")
+	require.False(t, s.keyUnlocked(t, "alex"), "the last one locks it")
 }
 
 // Edge E2, Phase 5 (production's keys.lock_on_expiry: false): expiry alone
@@ -294,13 +308,13 @@ func TestChar_Logout_LocksKeyOnlyWithTheLastSession(t *testing.T) {
 func TestChar_Logout_AfterExpiryLocksTheKey(t *testing.T) {
 	s := newCharStack(t, time.Second, true) // Phase 5: was born expired, see above
 	token := sessionToken(t, s.passwordLogin("alex", charPassword))
-	require.True(t, s.keyUnlocked("alex"))
+	require.True(t, s.keyUnlocked(t, "alex"))
 	time.Sleep(1100 * time.Millisecond)
-	require.True(t, s.keyUnlocked("alex"), "expiry alone never locks")
+	require.True(t, s.keyUnlocked(t, "alex"), "expiry alone never locks")
 
 	s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), token))
 
-	require.False(t, s.keyUnlocked("alex"))
+	require.False(t, s.keyUnlocked(t, "alex"))
 }
 
 func TestChar_PasskeysDisabled_HidesUIAndRoutes(t *testing.T) {

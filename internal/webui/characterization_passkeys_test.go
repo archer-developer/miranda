@@ -191,7 +191,7 @@ func TestChar_PasskeyLogin_BeginShapeAndFinishIssuesCookie(t *testing.T) {
 	sess, err := s.client.Validate(context.Background(), sessionToken(t, finish))
 	require.NoError(t, err)
 	require.Equal(t, "alex", sess.User.Username)
-	require.False(t, s.keyUnlocked("alex"), "a passkey login without PRF output unlocks nothing")
+	require.False(t, s.keyUnlocked(t, "alex"), "a passkey login without PRF output unlocks nothing")
 }
 
 func TestChar_PasskeyLogin_Failures(t *testing.T) {
@@ -295,7 +295,7 @@ func TestChar_PasskeyLogin_WithPRFUnlocksKey(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, probeFinish.Code, probeFinish.Body.String())
 
 	s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), token))
-	require.False(t, s.keyUnlocked("alex"))
+	require.False(t, s.keyUnlocked(t, "alex"))
 
 	begin := s.post("/api/webauthn/login/begin", "", nil)
 	require.Equal(t, http.StatusOK, begin.Code)
@@ -308,5 +308,5 @@ func TestChar_PasskeyLogin_WithPRFUnlocksKey(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, finish.Code, finish.Body.String())
 	require.Regexp(t, sessionSetCookie, setCookie(finish, charCookie))
-	require.True(t, s.keyUnlocked("alex"), "a passkey login with the slot's PRF output unlocks the key")
+	require.True(t, s.keyUnlocked(t, "alex"), "a passkey login with the slot's PRF output unlocks the key")
 }

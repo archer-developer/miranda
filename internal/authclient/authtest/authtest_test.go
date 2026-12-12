@@ -123,3 +123,25 @@ func TestServer_RespondDownAndWebAuthnSwitch(t *testing.T) {
 	}
 	require.Error(t, err, "down: the connection closes without an answer")
 }
+
+func TestServer_CreatedUserHasNoPassword(t *testing.T) {
+	c := newCaller(t)
+	token, err := c.s.Create("ghost") // unknown: added without a password
+	require.NoError(t, err)
+	require.NotEmpty(t, token)
+
+	for _, password := range []string{"", "pw"} {
+		status, body := c.call(http.MethodPost, "/v1/login/password", `{"username":"ghost","password":"`+password+`"}`, c.s.Token)
+		require.Equal(t, http.StatusUnauthorized, status, "password %q", password)
+		require.Contains(t, body, `"INVALID_CREDENTIALS"`)
+	}
+	status, body := c.call(http.MethodGet, "/v1/keys/ghost", "", c.s.Token)
+	require.Equal(t, http.StatusConflict, status)
+	require.Contains(t, body, `"KEY_LOCKED"`)
+}
+
+func TestServer_CreateRejectsAnEmptyUsername(t *testing.T) {
+	s := New(t)
+	_, err := s.Create("")
+	require.Error(t, err)
+}
