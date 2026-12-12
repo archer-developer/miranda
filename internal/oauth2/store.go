@@ -9,8 +9,6 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
-
-	"github.com/archer-developer/miranda/internal/keyring"
 )
 
 // Token is one user's decrypted OAuth2 state for one provider — never
@@ -102,14 +100,14 @@ func tokenAAD(username, provider, field string) []byte {
 // it (see client.go's RefreshAccessToken doc comment); callers merge the
 // old value in before calling PutToken, which persists whatever it's given.
 func (s *Store) PutToken(ctx context.Context, masterKey []byte, t Token) error {
-	accessEnc, accessNonce, err := keyring.Wrap(masterKey, []byte(t.AccessToken), tokenAAD(t.Username, t.Provider, "access"))
+	accessEnc, accessNonce, err := wrap(masterKey, []byte(t.AccessToken), tokenAAD(t.Username, t.Provider, "access"))
 	if err != nil {
 		return fmt.Errorf("oauth2: wrap access token: %w", err)
 	}
 
 	var refreshEnc, refreshNonce any
 	if t.RefreshToken != "" {
-		enc, nonce, err := keyring.Wrap(masterKey, []byte(t.RefreshToken), tokenAAD(t.Username, t.Provider, "refresh"))
+		enc, nonce, err := wrap(masterKey, []byte(t.RefreshToken), tokenAAD(t.Username, t.Provider, "refresh"))
 		if err != nil {
 			return fmt.Errorf("oauth2: wrap refresh token: %w", err)
 		}
@@ -199,14 +197,14 @@ func (s *Store) ListDueForRefresh(ctx context.Context, masterKey []byte, margin 
 // empty one, which never happens by construction but is handled the same
 // way for safety.
 func (s *Store) decodeToken(username, provider string, accessEnc, accessNonce, refreshEnc, refreshNonce []byte, refreshValid bool, scope, expiry string, masterKey []byte) (Token, error) {
-	accessPlain, err := keyring.Unwrap(masterKey, accessEnc, accessNonce, tokenAAD(username, provider, "access"))
+	accessPlain, err := unwrap(masterKey, accessEnc, accessNonce, tokenAAD(username, provider, "access"))
 	if err != nil {
 		return Token{}, fmt.Errorf("oauth2: unwrap access token for %s/%s: %w", username, provider, err)
 	}
 
 	var refreshPlain []byte
 	if refreshValid {
-		refreshPlain, err = keyring.Unwrap(masterKey, refreshEnc, refreshNonce, tokenAAD(username, provider, "refresh"))
+		refreshPlain, err = unwrap(masterKey, refreshEnc, refreshNonce, tokenAAD(username, provider, "refresh"))
 		if err != nil {
 			return Token{}, fmt.Errorf("oauth2: unwrap refresh token for %s/%s: %w", username, provider, err)
 		}
