@@ -196,12 +196,18 @@ func (s *Server) Calls(method, path string) int {
 }
 
 // Create starts a session for username directly, without a login and
-// without unlocking anything (like internal/session.Store.Create).
+// without unlocking anything, as the removed internal/session.Store.Create
+// did. An unknown username is added as a user without a password, so
+// tests can make sessions for users Miranda's registry doesn't know.
 func (s *Server) Create(username string) (string, error) {
+	if username == "" {
+		return "", errors.New("authtest: empty username")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.users[username]; !ok {
-		return "", errors.New("authtest: unknown user " + username)
+		s.order = append(s.order, username)
+		s.users[username] = &user{key: make([]byte, 32)}
 	}
 	return s.createLocked(username, false), nil
 }

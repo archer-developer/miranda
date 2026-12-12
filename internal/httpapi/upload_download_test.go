@@ -14,8 +14,9 @@ import (
 
 	"github.com/archer-developer/miranda-llm/llmtest"
 	"github.com/archer-developer/miranda/internal/attachments"
+	"github.com/archer-developer/miranda/internal/auth"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/config"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -29,7 +30,7 @@ func fakeSandboxFiles(t *testing.T, body string) *httptest.Server {
 	}))
 }
 
-func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *session.Store, authToken string) (*Server, *attachments.Store, string) {
+func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *authtest.Server, authToken string) (*Server, *attachments.Store, string) {
 	t.Helper()
 
 	provider := llmtest.New("local")
@@ -42,7 +43,7 @@ func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *ses
 	sandbox := fakeSandboxFiles(t, "file contents")
 	t.Cleanup(sandbox.Close)
 
-	server := NewServer(o, o.Hub(), authToken, nil, nil, registry, localSessions(sessions))
+	server := NewServer(o, o.Hub(), authToken, nil, nil, registry, sessionsOf(t, sessions))
 	server.SetUploadHandler(0)
 
 	return server, store, sandbox.URL
@@ -51,7 +52,7 @@ func newDownloadTestServer(t *testing.T, registry *users.Registry, sessions *ses
 func TestHandleDownload_SessionCookieRejectsAnotherUsersFile(t *testing.T) {
 	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}, {Username: "archer", PasswordHash: "x"}})
 	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("archer")
 	require.NoError(t, err)
 
@@ -62,7 +63,7 @@ func TestHandleDownload_SessionCookieRejectsAnotherUsersFile(t *testing.T) {
 	defer ts.Close()
 
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/f1", nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()
@@ -72,7 +73,7 @@ func TestHandleDownload_SessionCookieRejectsAnotherUsersFile(t *testing.T) {
 func TestHandleDownload_SessionCookieAllowsOwnFile(t *testing.T) {
 	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
 	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
@@ -83,7 +84,7 @@ func TestHandleDownload_SessionCookieAllowsOwnFile(t *testing.T) {
 	defer ts.Close()
 
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/f1", nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()

@@ -1,34 +1,41 @@
 package agentloop
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda-llm/llmtest"
-	"github.com/archer-developer/miranda/internal/authlocal"
-	"github.com/archer-developer/miranda/internal/keyring"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/mcp/mcptest"
 )
 
-// newTestKeyringService builds a real *keyring.Service (backed by a
-// temp-dir SQLite store) with username's master key already unlocked in
-// its in-memory Cache — what executeTool's KeyProvider reads from (via
-// authlocal.NewKeyProvider), without needing a real login/WebAuthn ceremony
-// in these tests.
-func newTestKeyringService(t *testing.T, username string, key []byte) *keyring.Service {
-	t.Helper()
-	store, err := keyring.Open(filepath.Join(t.TempDir(), "keyring.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = store.Close() })
+// memKeys is an in-memory auth.KeyProvider: a key per unlocked user,
+// ErrKeyLocked for everyone else. Get returns a copy, as the real ones do.
+type memKeys struct {
+	mu   sync.Mutex
+	keys map[string][]byte
+}
 
-	cache := keyring.NewCache()
-	cache.Unlock(username, key)
-	return keyring.NewService(store, cache)
+// newTestKeys has username's key unlocked — what executeTool's KeyProvider
+// reads, without a real login in these tests.
+func newTestKeys(username string, key []byte) *memKeys {
+	return &memKeys{keys: map[string][]byte{username: bytes.Clone(key)}}
+}
+
+func (m *memKeys) Get(_ context.Context, username string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.keys[username]
+	if !ok {
+		return nil, auth.ErrKeyLocked
+	}
+	return bytes.Clone(key), nil
 }
 
 func TestExecuteTool_InjectsEncryptionKeyForWhitelistedUnlockedServer(t *testing.T) {
@@ -38,7 +45,7 @@ func TestExecuteTool_InjectsEncryptionKeyForWhitelistedUnlockedServer(t *testing
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
+	o.SetKeyProvider(newTestKeys("alex", []byte("01234567890123456789012345678901")[:32]))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -74,7 +81,7 @@ func TestExecuteTool_InjectsUnderServerConfiguredArgName(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
+	o.SetKeyProvider(newTestKeys("alex", []byte("01234567890123456789012345678901")[:32]))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "record_encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -99,7 +106,7 @@ func TestExecuteTool_NeverSendsKeyToNonWhitelistedServer(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, ha)
-	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
+	o.SetKeyProvider(newTestKeys("alex", []byte("01234567890123456789012345678901")[:32]))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0) // "ha" is not in this set
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "is the light on?"})
@@ -120,7 +127,7 @@ func TestExecuteTool_ProceedsWithoutKeyWhenLocked(t *testing.T) {
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
 	// Keyring configured, server whitelisted, but nobody has unlocked "alex"'s key.
-	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "someone-else", []byte("01234567890123456789012345678901")[:32])))
+	o.SetKeyProvider(newTestKeys("someone-else", []byte("01234567890123456789012345678901")))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})
@@ -141,7 +148,7 @@ func TestExecuteTool_NeverMutatesRecordedToolCallArguments(t *testing.T) {
 		llmtest.Response{Text: "Done."},
 	)
 	o, h, _ := newTestOrchestrator(t, provider, diary)
-	o.SetKeyProvider(authlocal.NewKeyProvider(newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901")[:32])))
+	o.SetKeyProvider(newTestKeys("alex", []byte("01234567890123456789012345678901")[:32]))
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
 	resp, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "add a diary entry"})

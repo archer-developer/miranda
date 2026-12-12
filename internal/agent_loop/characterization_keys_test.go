@@ -1,9 +1,11 @@
 package agentloop
 
 // Characterization test for key injection: Miranda keeps no key cache of its
-// own, so a key locked between two turns is never injected again. Plan B
-// moves injection behind auth.KeyProvider; this must keep passing (the
-// extraction plan's §4.4 forbids a client-side key cache).
+// own, so a key locked between two turns is never injected again (the
+// extraction plan's §4.4 forbids a client-side key cache). Plan B moved
+// injection behind auth.KeyProvider; Plan C's Phase 5 runs it over the
+// remote implementation (authclient against the authtest fake of
+// miranda-auth): a password login unlocks the key, a logout locks it.
 
 import (
 	"context"
@@ -13,7 +15,8 @@ import (
 
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda-llm/llmtest"
-	"github.com/archer-developer/miranda/internal/authlocal"
+	"github.com/archer-developer/miranda/internal/authclient"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/mcp/mcptest"
 )
 
@@ -26,13 +29,18 @@ func TestChar_KeyIsReadAtCallTime(t *testing.T) {
 		llmtest.Response{Text: "Done again."},
 	)
 	o, _, _ := newTestOrchestrator(t, provider, diary)
-	svc := newTestKeyringService(t, "alex", []byte("01234567890123456789012345678901"))
-	o.SetKeyProvider(authlocal.NewKeyProvider(svc))
+	fake := authtest.New(t)
+	fake.AddUser("alex", "Alex", "pw")
+	client, err := authclient.New(authclient.Options{URL: fake.URL, Token: fake.Token, CACertPEM: fake.CertPEM})
+	require.NoError(t, err)
+	sess, err := client.LoginPassword(context.Background(), "alex", "pw")
+	require.NoError(t, err)
+	o.SetKeyProvider(client)
 	o.SetMCPServerExtensions(map[string]MCPServerExtension{"diary": {EncryptionKeyArg: "encryption_key"}}, 0)
 
-	_, err := o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "first"})
+	_, err = o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "first"})
 	require.NoError(t, err)
-	svc.Lock("alex")
+	require.NoError(t, client.Logout(context.Background(), sess.Token))
 	_, err = o.Handle(context.Background(), InputRequest{Source: "cli", UserID: "alex", Text: "second"})
 	require.NoError(t, err)
 

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -11,23 +12,36 @@ import (
 	"github.com/archer-developer/miranda-llm/router"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
 	"github.com/archer-developer/miranda/internal/auth"
-	"github.com/archer-developer/miranda/internal/authlocal"
+	"github.com/archer-developer/miranda/internal/authclient"
+	"github.com/archer-developer/miranda/internal/authclient/authtest"
 	"github.com/archer-developer/miranda/internal/config"
 	"github.com/archer-developer/miranda/internal/history"
 	"github.com/archer-developer/miranda/internal/hub"
 	"github.com/archer-developer/miranda/internal/mcp"
 	"github.com/archer-developer/miranda/internal/memory"
-	"github.com/archer-developer/miranda/internal/session"
 )
 
-// localSessions wraps a session store in the local auth.SessionValidator,
-// the way cmd/miranda wires it. A nil store stays a true nil interface, so
-// NewServer sees "no session auth" exactly as before.
-func localSessions(store *session.Store) auth.SessionValidator {
-	if store == nil {
+// newAuthServer is the fake miranda-auth (internal/authclient/authtest)
+// with sessions living ttl; its Create makes a session for any username,
+// as the former in-process session store did.
+func newAuthServer(t *testing.T, ttl time.Duration) *authtest.Server {
+	t.Helper()
+	s := authtest.New(t)
+	s.SetSessionTTL(ttl)
+	return s
+}
+
+// sessionsOf is the remote SessionValidator for s, the way cmd/miranda
+// wires it (an authclient.Client). A nil s stays a true nil interface, so
+// NewServer sees "no session auth".
+func sessionsOf(t *testing.T, s *authtest.Server) auth.SessionValidator {
+	t.Helper()
+	if s == nil {
 		return nil
 	}
-	return authlocal.NewSessionValidator(store, nil, nil)
+	c, err := authclient.New(authclient.Options{URL: s.URL, Token: s.Token, CACertPEM: s.CertPEM})
+	require.NoError(t, err)
+	return c
 }
 
 // selfEscalation configures provider as its own escalation target — mirrors

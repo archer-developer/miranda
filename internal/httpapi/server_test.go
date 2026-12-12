@@ -14,8 +14,8 @@ import (
 	llm "github.com/archer-developer/miranda-llm"
 	"github.com/archer-developer/miranda-llm/llmtest"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
+	"github.com/archer-developer/miranda/internal/auth"
 	"github.com/archer-developer/miranda/internal/config"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -176,11 +176,11 @@ func TestServer_HandleInput_SessionCookieGrantsAccessAndSetsIdentity(t *testing.
 
 	registry, err := users.NewRegistry([]config.UserConfig{{Username: "anna", PasswordHash: "x"}})
 	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -189,7 +189,7 @@ func TestServer_HandleInput_SessionCookieGrantsAccessAndSetsIdentity(t *testing.
 	body, _ := json.Marshal(agentloop.InputRequest{Source: "ha_assist", UserID: "someone-else", Text: "привет"})
 	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/input", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
@@ -214,21 +214,21 @@ func TestServer_HandleInput_SessionCookieIdentityWinsEvenWithOpenBearerAuth(t *t
 
 	registry, err := users.NewRegistry([]config.UserConfig{{Username: "archer", PasswordHash: "x"}})
 	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("archer")
 	require.NoError(t, err)
 
 	// auth_token empty ("LAN-only dev mode" — bearerAuthorized always passes)
 	// must not cause a logged-in dashboard session's identity to be
 	// discarded in favor of the anonymous/default user.
-	server := NewServer(o, o.Hub(), "", nil, nil, registry, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "", nil, nil, registry, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
 	body, _ := json.Marshal(agentloop.InputRequest{Source: "web_ui", Text: "Привет! как меня зовут?"})
 	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/input", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
@@ -256,11 +256,11 @@ func TestServer_HandleInput_MemoryAndConversationShareSameKeyAcrossChannels(t *t
 		{Username: "archer", PasswordHash: "x", HAUserID: "ha-raw-archer"},
 	})
 	require.NoError(t, err)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("archer")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, registry, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "", nil, nil, registry, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -283,7 +283,7 @@ func TestServer_HandleInput_MemoryAndConversationShareSameKeyAcrossChannels(t *t
 	body2, _ := json.Marshal(agentloop.InputRequest{Source: "web_ui", Text: "помнишь что я люблю?"})
 	req2, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/input", bytes.NewReader(body2))
 	req2.Header.Set("Content-Type", "application/json")
-	req2.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req2.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	resp2, err := http.DefaultClient.Do(req2)
 	require.NoError(t, err)
 	defer resp2.Body.Close()
@@ -303,16 +303,16 @@ func TestServer_HandleInput_MemoryAndConversationShareSameKeyAcrossChannels(t *t
 func TestServer_HandleInput_InvalidSessionCookieIsUnauthorized(t *testing.T) {
 	provider := llmtest.New("local")
 	o, _, _ := newTestOrchestrator(t, provider)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
 	body, _ := json.Marshal(agentloop.InputRequest{Source: "web_ui", Text: "hi"})
 	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/input", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "not-a-real-token"})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: "not-a-real-token"})
 
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)

@@ -2,8 +2,10 @@ package httpapi
 
 // Characterization tests for authorize(): how a session cookie and the
 // bearer token combine on POST /api/v1/input and GET /ws/logs. Plan B
-// switches authorize() to auth.SessionValidator; these assertions must keep
-// passing unchanged.
+// switched authorize() to auth.SessionValidator; Plan C's Phase 5 runs them
+// over the remote implementation (authclient against the authtest fake of
+// miranda-auth) instead of the deleted in-process session store. No
+// assertion changed.
 
 import (
 	"bytes"
@@ -19,9 +21,7 @@ import (
 
 	"github.com/archer-developer/miranda-llm/llmtest"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
-	"github.com/archer-developer/miranda/internal/authlocal"
 	"github.com/archer-developer/miranda/internal/config"
-	"github.com/archer-developer/miranda/internal/session"
 	"github.com/archer-developer/miranda/internal/users"
 )
 
@@ -49,11 +49,11 @@ func postInput(t *testing.T, url, cookie, bearer string, in agentloop.InputReque
 
 func TestChar_Authorize_ExpiredCookieFallsBackToBearer(t *testing.T) {
 	o, historyStore, _ := newTestOrchestrator(t, llmtest.New("local", llmtest.Response{Text: "hi"}))
-	sessions := session.NewStore(-time.Second) // born expired
+	sessions := newAuthServer(t, -time.Second) // born expired
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -69,11 +69,11 @@ func TestChar_Authorize_ExpiredCookieFallsBackToBearer(t *testing.T) {
 
 func TestChar_Authorize_ExpiredCookieWithoutBearerIsUnauthorized(t *testing.T) {
 	o, _, _ := newTestOrchestrator(t, llmtest.New("local"))
-	sessions := session.NewStore(-time.Second)
+	sessions := newAuthServer(t, -time.Second)
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -89,11 +89,11 @@ func TestChar_Authorize_SessionForUserMissingFromRegistryIsAccepted(t *testing.T
 	require.NoError(t, err)
 	_, known := registry.Get("ghost")
 	require.False(t, known)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("ghost")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, authlocal.NewSessionValidator(sessions, registry, nil))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, registry, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -106,11 +106,11 @@ func TestChar_Authorize_SessionForUserMissingFromRegistryIsAccepted(t *testing.T
 
 func TestChar_WSLogs_SessionCookieAuthorizes(t *testing.T) {
 	o, _, _ := newTestOrchestrator(t, llmtest.New("local"))
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("anna")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "secret", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 

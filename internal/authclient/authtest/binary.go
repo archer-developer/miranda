@@ -33,7 +33,7 @@ type BinaryUser struct {
 }
 
 // BinaryConfig is the part of miranda-auth's config a test chooses. The
-// rest is production's: TLS on, keys.lock_on_expiry false, a 1 h session.
+// rest is production's: TLS on, keys.lock_on_expiry false.
 type BinaryConfig struct {
 	Users []BinaryUser
 	// RPID and RPOrigins configure passkeys (webauthn.enabled when RPID
@@ -44,6 +44,8 @@ type BinaryConfig struct {
 	AllowedOrigins []string
 	// MaxFailures is login_rate_limit.max_failures (default 5).
 	MaxFailures int
+	// SessionTTL is session_ttl (default 1 h).
+	SessionTTL time.Duration
 }
 
 // Binary is a running miranda-auth process with the "miranda" client
@@ -215,7 +217,11 @@ func binaryConfigYAML(t testing.TB, cfg BinaryConfig, dir string, port int) stri
 	if cfg.RPID != "" {
 		fmt.Fprintf(&b, "webauthn: {enabled: true, rp_id: %q, rp_display_name: \"Miranda Test\", rp_origins: %s}\n", cfg.RPID, yamlList(cfg.RPOrigins))
 	}
-	b.WriteString("session_ttl: \"1h\"\nsession_reaper_interval: \"1m\"\nkeys: {lock_on_expiry: false}\n")
+	ttl := cfg.SessionTTL
+	if ttl == 0 {
+		ttl = time.Hour
+	}
+	fmt.Fprintf(&b, "session_ttl: %q\nsession_reaper_interval: \"1m\"\nkeys: {lock_on_expiry: false}\n", ttl.String())
 	fmt.Fprintf(&b, "login_rate_limit: {max_failures: %d, window: \"15m\", per_client_global_max: 10}\n", maxFailures)
 	fmt.Fprintf(&b, "clients:\n  - {id: miranda, token_env: IT_TOKEN_MIRANDA, allowed_origins: %s, key_release: true}\n", yamlList(allowed))
 	b.WriteString("users:\n")

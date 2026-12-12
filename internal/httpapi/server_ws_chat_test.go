@@ -14,7 +14,7 @@ import (
 
 	"github.com/archer-developer/miranda-llm/llmtest"
 	agentloop "github.com/archer-developer/miranda/internal/agent_loop"
-	"github.com/archer-developer/miranda/internal/session"
+	"github.com/archer-developer/miranda/internal/auth"
 )
 
 // dialChatWS opens /ws/chat/{username} authenticated as sessionCookie's
@@ -25,7 +25,7 @@ func dialChatWS(t *testing.T, wsURL, sessionToken string) *websocket.Conn {
 	t.Helper()
 	header := http.Header{}
 	if sessionToken != "" {
-		header.Set("Cookie", session.CookieName+"="+sessionToken)
+		header.Set("Cookie", auth.CookieName+"="+sessionToken)
 	}
 	conn, _, err := websocket.Dial(context.Background(), wsURL, &websocket.DialOptions{HTTPHeader: header}) //nolint:bodyclose // closed via t.Cleanup below; bodyclose doesn't see through closures
 	require.NoError(t, err)
@@ -50,16 +50,16 @@ func TestServer_HandleWSChat_RejectsUnauthenticated(t *testing.T) {
 func TestServer_HandleWSChat_RejectsCrossUserAccess(t *testing.T) {
 	provider := llmtest.New("local")
 	o, _, _ := newTestOrchestrator(t, provider)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("alice")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/ws/chat/bob", nil)
-	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()
@@ -83,11 +83,11 @@ func TestServer_HandleWSChat_RejectsBearerOnlyAuth(t *testing.T) {
 func TestServer_HandleWSChat_ReceivesOwnConversationEvents(t *testing.T) {
 	provider := llmtest.New("local", llmtest.Response{Text: "Привет!"})
 	o, _, _ := newTestOrchestrator(t, provider)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	token, err := sessions.Create("alice")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 
@@ -135,11 +135,11 @@ func TestServer_HandleWSChat_ReceivesOwnConversationEvents(t *testing.T) {
 func TestServer_HandleWSChat_DoesNotLeakOtherUsersEvents(t *testing.T) {
 	provider := llmtest.New("local", llmtest.Response{Text: "hi alice"})
 	o, _, _ := newTestOrchestrator(t, provider)
-	sessions := session.NewStore(time.Hour)
+	sessions := newAuthServer(t, time.Hour)
 	bobToken, err := sessions.Create("bob")
 	require.NoError(t, err)
 
-	server := NewServer(o, o.Hub(), "", nil, nil, nil, localSessions(sessions))
+	server := NewServer(o, o.Hub(), "", nil, nil, nil, sessionsOf(t, sessions))
 	ts := httptest.NewServer(server)
 	defer ts.Close()
 

@@ -95,7 +95,7 @@ var routes = map[string]route{
 		handle: func(s *Server, w http.ResponseWriter, _ *http.Request, req any) {
 			in := req.(*passwordLogin)
 			u, ok := s.users[in.Username]
-			if !ok || u.password != in.Password {
+			if !ok || u.password == "" || u.password != in.Password {
 				writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "invalid username or password")
 				return
 			}

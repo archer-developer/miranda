@@ -1,7 +1,8 @@
 package webui
 
-// Passkey characterization tests: real webauthn.Service ceremonies driven
-// by virtualwebauthn through the HTTP endpoints, pinning the browser-facing
+// Passkey characterization tests: real miranda-auth ceremonies (see
+// characterization_test.go) driven by virtualwebauthn through the HTTP
+// endpoints, pinning the browser-facing
 // JSON shapes and status codes. virtualwebauthn doesn't produce PRF output
 // itself, but PRF results are unsigned client-extension output, so withPRF
 // adds them to an assertion the way a PRF-capable browser reports them;
@@ -10,6 +11,7 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -21,8 +23,6 @@ import (
 
 	virtualwebauthn "github.com/descope/virtualwebauthn"
 	"github.com/stretchr/testify/require"
-
-	"github.com/archer-developer/miranda/internal/keyring"
 )
 
 var charRP = virtualwebauthn.RelyingParty{ID: charRPID, Name: "Miranda Test", Origin: charOrigin}
@@ -88,10 +88,9 @@ func (s *charStack) registerPasskey(t *testing.T, token string) *charPasskey {
 	opts, err := virtualwebauthn.ParseAttestationOptions(begin.Body.String())
 	require.NoError(t, err)
 
-	handle, ok, err := s.waStore.UserHandle(t.Context(), charRPID, "alex")
-	require.NoError(t, err)
-	require.True(t, ok)
-	authenticator := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: handle})
+	// The user handle comes from the creation options (user.id), as a
+	// browser takes it.
+	authenticator := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: []byte(opts.UserID)})
 	credential := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 	attestation := virtualwebauthn.CreateAttestationResponse(charRP, authenticator, credential, *opts)
 
@@ -115,8 +114,7 @@ func (pk *charPasskey) id() string {
 
 func TestChar_PasskeyRegister_ShapesAndList(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	token, err := s.sessions.Create("alex")
-	require.NoError(t, err)
+	token := s.session(t, "alex", charPassword)
 
 	empty := s.serve(withSession(httptest.NewRequest(http.MethodGet, "/api/webauthn/credentials", nil), token))
 	require.Equal(t, http.StatusOK, empty.Code)
@@ -143,8 +141,7 @@ func TestChar_PasskeyRegister_ShapesAndList(t *testing.T) {
 
 func TestChar_PasskeyRegister_FinishFailureIs400(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	token, err := s.sessions.Create("alex")
-	require.NoError(t, err)
+	token := s.session(t, "alex", charPassword)
 
 	rec := s.post("/api/webauthn/register/finish", token, []byte(`{"nickname":"x"}`)) // no begin: no ceremony
 
@@ -167,10 +164,12 @@ func TestChar_PasskeyEndpoints_RequireSession(t *testing.T) {
 
 func TestChar_PasskeyLogin_BeginShapeAndFinishIssuesCookie(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	token, err := s.sessions.Create("alex")
-	require.NoError(t, err)
+	token := s.session(t, "alex", charPassword)
 	pk := s.registerPasskey(t, token)
 	require.Equal(t, http.StatusOK, pk.finish.Code)
+	// Phase 5: the only way to a session is a login, and a password login
+	// unlocks the key; log it out so the key is locked again.
+	require.NoError(t, s.client.Logout(context.Background(), token))
 
 	begin := s.post("/api/webauthn/login/begin", "", nil)
 	require.Equal(t, http.StatusOK, begin.Code)
@@ -189,24 +188,26 @@ func TestChar_PasskeyLogin_BeginShapeAndFinishIssuesCookie(t *testing.T) {
 	require.Equal(t, "{\"redirect\":\"/\"}\n", finish.Body.String())
 	require.Regexp(t, sessionSetCookie, setCookie(finish, charCookie))
 	require.Equal(t, "miranda_lang=en; Path=/; Max-Age=31536000; SameSite=Lax", setCookie(finish, "miranda_lang"))
-	username, ok := s.sessions.Validate(sessionToken(t, finish))
-	require.True(t, ok)
-	require.Equal(t, "alex", username)
+	sess, err := s.client.Validate(context.Background(), sessionToken(t, finish))
+	require.NoError(t, err)
+	require.Equal(t, "alex", sess.User.Username)
 	require.False(t, s.keyUnlocked("alex"), "a passkey login without PRF output unlocks nothing")
 }
 
 func TestChar_PasskeyLogin_Failures(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	token, err := s.sessions.Create("alex")
-	require.NoError(t, err)
+	token := s.session(t, "alex", charPassword)
 	pk := s.registerPasskey(t, token)
 
 	missing := s.post("/api/webauthn/login/finish", "", []byte(`{"id":"x"}`))
 	require.Equal(t, http.StatusBadRequest, missing.Code)
 	require.Equal(t, "missing ceremonyId\n", missing.Body.String())
 
+	// Edge E6, Phase 5: a body that is no assertion at all is miranda-auth's
+	// BAD_CREDENTIAL, a 400 (was 401); an unknown, expired or reused
+	// ceremony is still 401 (below).
 	unknown := s.post("/api/webauthn/login/finish", "", []byte(`{"ceremonyId":"nope"}`))
-	require.Equal(t, http.StatusUnauthorized, unknown.Code)
+	require.Equal(t, http.StatusBadRequest, unknown.Code)
 	require.True(t, strings.HasPrefix(unknown.Body.String(), "login failed: "), unknown.Body.String())
 
 	begin := s.post("/api/webauthn/login/begin", "", nil)
@@ -219,15 +220,15 @@ func TestChar_PasskeyLogin_Failures(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, s.post("/api/webauthn/login/finish", "", body).Code, "a ceremony is single-use")
 }
 
-func TestChar_PasskeyDelete_RemovesCredentialAndItsKeySlot(t *testing.T) {
+// Phase 5: the key slot is miranda-auth's (slot first, then the credential;
+// LAST_KEY_SLOT for the last one — pinned by miranda-auth's own tests), so
+// this pins what the browser sees: the passkey is gone, and it no longer
+// logs in.
+func TestChar_PasskeyDelete_RemovesCredential(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
 	token := sessionToken(t, s.passwordLogin("alex", charPassword)) // unlocks the key: a password slot exists
 	pk := s.registerPasskey(t, token)
-	ctx := t.Context()
-	require.NoError(t, s.keyring.AddPasskeySlot(ctx, "alex", pk.credential.ID, bytes.Repeat([]byte{7}, 32)))
-	slots, err := s.krStore.CountSlots(ctx, "alex")
-	require.NoError(t, err)
-	require.Equal(t, 2, slots)
+	require.Equal(t, http.StatusOK, pk.finish.Code)
 
 	bad := s.serve(withSession(httptest.NewRequest(http.MethodDelete, "/api/webauthn/credentials/!!", nil), token))
 	require.Equal(t, http.StatusBadRequest, bad.Code)
@@ -237,12 +238,14 @@ func TestChar_PasskeyDelete_RemovesCredentialAndItsKeySlot(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	list := s.serve(withSession(httptest.NewRequest(http.MethodGet, "/api/webauthn/credentials", nil), token))
 	require.Equal(t, "null\n", list.Body.String())
-	_, found, err := s.krStore.GetSlot(ctx, "alex", keyring.SlotTypeWebAuthn, pk.id())
-	require.NoError(t, err)
-	require.False(t, found, "the passkey's key slot goes with it")
-	slots, err = s.krStore.CountSlots(ctx, "alex")
-	require.NoError(t, err)
-	require.Equal(t, 1, slots, "the password slot stays")
+
+	begin := s.post("/api/webauthn/login/begin", "", nil)
+	var b struct {
+		CeremonyID string `json:"ceremonyId"`
+	}
+	require.NoError(t, json.Unmarshal(begin.Body.Bytes(), &b))
+	login := s.post("/api/webauthn/login/finish", "", withSibling(t, pk.assertion(t, begin.Body.String()), "ceremonyId", b.CeremonyID))
+	require.Equal(t, http.StatusUnauthorized, login.Code, "a deleted passkey no longer logs in")
 
 	again := s.serve(withSession(httptest.NewRequest(http.MethodDelete, "/api/webauthn/credentials/"+pk.id(), nil), token))
 	require.Equal(t, http.StatusNoContent, again.Code, "deleting a missing credential is still 204")
@@ -250,8 +253,7 @@ func TestChar_PasskeyDelete_RemovesCredentialAndItsKeySlot(t *testing.T) {
 
 func TestChar_PasskeyProbe(t *testing.T) {
 	s := newCharStack(t, time.Hour, true)
-	token, err := s.sessions.Create("alex")
-	require.NoError(t, err)
+	token := s.session(t, "alex", charPassword)
 	pk := s.registerPasskey(t, token)
 	probeReq := []byte(`{"credentialId":"` + pk.id() + `"}`)
 
@@ -259,8 +261,9 @@ func TestChar_PasskeyProbe(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, missing.Code)
 	require.Equal(t, "missing credentialId\n", missing.Body.String())
 
+	// Edge E7, Phase 5: miranda-auth's UNKNOWN_CREDENTIAL is a 404 (was 500).
 	unknown := s.post("/api/webauthn/register/probe-begin", token, []byte(`{"credentialId":"AQID"}`))
-	require.Equal(t, http.StatusInternalServerError, unknown.Code)
+	require.Equal(t, http.StatusNotFound, unknown.Code)
 
 	begin := s.post("/api/webauthn/register/probe-begin", token, probeReq)
 	require.Equal(t, http.StatusOK, begin.Code, begin.Body.String())
@@ -290,9 +293,6 @@ func TestChar_PasskeyLogin_WithPRFUnlocksKey(t *testing.T) {
 	probeFinish := s.post("/api/webauthn/register/probe-finish", token,
 		withSibling(t, withPRF(t, pk.assertion(t, probeBegin.Body.String()), prf), "credentialId", pk.id()))
 	require.Equal(t, http.StatusNoContent, probeFinish.Code, probeFinish.Body.String())
-	_, found, err := s.krStore.GetSlot(t.Context(), "alex", keyring.SlotTypeWebAuthn, pk.id())
-	require.NoError(t, err)
-	require.True(t, found, "the probe adds the passkey's key slot")
 
 	s.serve(withSession(httptest.NewRequest(http.MethodPost, "/logout", nil), token))
 	require.False(t, s.keyUnlocked("alex"))
