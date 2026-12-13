@@ -58,6 +58,7 @@ Desktop / Web UI ----> |     agent loop     | <---- Code sandbox
 - [Logging](#logging)
 - [Web UI](#web-ui)
   - [Login](#login)
+  - [Baby terminal](#baby-terminal-miranda-baby-terminal)
   - [Passkey (WebAuthn) login](#passkey-webauthn-login)
   - [Data encryption](#data-encryption)
   - [Language](#language)
@@ -506,10 +507,13 @@ find the right value).
 ### Auth service (miranda-auth)
 
 Passwords, passkeys, login sessions and the encryption keyring live in
-[miranda-auth](https://github.com/archer-developer/miranda-auth), a
-separate service on the same host that the baby terminal shares. Miranda
-keeps its login page and cookie and relays every login, session check,
-passkey call and key lookup to it over HTTPS:
+[miranda-auth](https://github.com/archer-developer/miranda-auth) — extracted
+from Miranda into its own service
+([ADR 001](docs/adr/001-delegate-auth-to-miranda-auth.md)) so the whole
+family can share one login: Miranda's web UI and the
+[baby terminal](#baby-terminal-miranda-baby-terminal) are both clients of
+it, on the same host. Miranda keeps its login page and cookie and relays
+every login, session check, passkey call and key lookup to it over HTTPS:
 
 ```yaml
 auth:
@@ -537,6 +541,23 @@ logins through Miranda (10 in this deployment; miranda-auth ships 50), for
 any usernames, refuse every password login the same way (miranda-auth's
 rate limits; a miranda-auth restart clears them). Passkey login is not
 limited.
+
+### Baby terminal (miranda-baby-terminal)
+
+[miranda-baby-terminal](https://github.com/archer-developer/miranda-baby-terminal)
+is the family's phone app for the baby journal: an installable PWA with a
+Go backend that logs feedings, diapers and sleep with one tap — at night,
+without voice — and shows the child's day as a 24-hour chart plus
+weight/height growth curves. It is a second client of the same
+miranda-auth (verify-only: it checks logins and sessions but never receives
+encryption keys), and an MCP client of
+[miranda-medical-card](https://github.com/archer-developer/miranda-medical-card)
+with its own token limited to the journal and read-only card tools. The
+browser never sees either token, and the terminal stores nothing — every
+entry lands in the child's medical card, which is also where Miranda reads
+them from when answering "how did the baby sleep last night?" by voice.
+Miranda itself is not in the terminal's loop: no LLM, every screen
+deterministic. Setup and deployment live in its own README.
 
 ### Passkey (WebAuthn) login
 
